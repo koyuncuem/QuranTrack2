@@ -8,6 +8,9 @@ A Turkish-language web app that listens to Arabic Quran recitation, finds the ma
 - Browser microphone recognition in Arabic, including interim results.
 - Automatic listening restart after normal recognition sessions end.
 - Passage matching across ayah boundaries with ambiguity handling.
+- Once a passage is found, matching is restricted to the current ayah and the next five ayahs.
+- Recognized words are highlighted in the Arabic text; the latest caught word has a darker highlight.
+- **Başka bir bölüm bul** clears the tracking lock to search the whole Quran again.
 - Manual surah and ayah navigation, larger Arabic text, and text matching.
 - Responsive layout for phones and desktops.
 
@@ -60,7 +63,9 @@ Use HTTPS for a hosted app; microphone access generally requires a secure contex
 
 ## How recognition works
 
-The browser speech recognition service transcribes Arabic microphone input. The matcher compares recent recognized words against the bundled Quran text. It uses recent ayah context to help resolve repeated phrases and waits for more words if no sufficiently distinct match is available. The display follows matched ayahs; it does not provide word-by-word audio alignment.
+The browser speech recognition service transcribes Arabic microphone input. The matcher first compares recent recognized words against the full bundled Quran. After a match, it searches only the current ayah and the next five; preceding words are retained solely as transcript context. Short one- or two-word phrases can advance from an established word position. Use **Başka bir bölüm bul** to release the lock when recitation jumps elsewhere. Selecting an ayah manually also narrows the search around that selection.
+
+Recognized words are mapped to the unchanged Uthmani text, accounting for joined words and pause signs. Pale highlights show caught words in the recent phrase; the darker highlight marks the latest word. Unmatched words are not highlighted. Highlights clear when matching is lost, after ten seconds without a new transcript, or when listening stops. This is transcript-based highlighting with speech-service latency, not acoustic word timestamps.
 
 ## Limitations and privacy
 
@@ -83,3 +88,13 @@ Downloaded from [Al Quran Cloud](https://alquran.cloud/api):
 The data retains the upstream text, including the basmala where included in the first ayah. Translation is sourced text, not AI-generated.
 
 No license for third-party Quran editions, translations, or fonts is granted by this package. Review their applicable terms before redistribution. No software license has been selected for this repository; add your preferred license if you intend to grant reuse permissions.
+
+## Tracking regression checks
+
+With a current Node.js version installed, run:
+
+```sh
+node tests/tracking.mjs
+```
+
+Checks cover restricted search, global reacquisition, short following words, progressive word positions, repeated phrases, ayah boundaries, and Uthmani display mappings. These checks do not validate real microphone transcription accuracy.

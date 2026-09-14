@@ -1,22 +1,161 @@
-import {createMatcher} from './matcher.js';
-const $=id=>document.getElementById(id);let data,find,s=1,v=1,anchor=null,running=false,recognition=null,restart=null,stale=null,tail='',matched=false,retries=0;
-const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
-function message(title,body){$('status').textContent=title;$('statusText').textContent=body;}
-function draw(){const surah=data[s-1];v=Math.max(1,Math.min(surah.ayahs.length,v));$('surah').value=s;$('verse').value=v;$('verse').max=surah.ayahs.length;$('position').textContent=`${s}:${v}`;$('counter').textContent=`${v} / ${surah.ayahs.length}`;$('prev').disabled=s===1&&v===1;$('next').disabled=s===114&&v===surah.ayahs.length;$('verses').replaceChildren();
- for(let i=v-1;i<Math.min(v+1,surah.ayahs.length);i++){const a=surah.ayahs[i],el=document.createElement('article');el.className='ayah'+(i===v-1?' current':'');const label=document.createElement('div');label.className='ayah-label';label.textContent=`${i===v-1?'GÖSTERİLEN AYET':'SONRAKİ AYET'} · ${s}:${a.n}`;const ar=document.createElement('p');ar.className='ar';ar.lang='ar';ar.dir='rtl';ar.textContent=a.ar;const tr=document.createElement('p');tr.className='tr';tr.textContent=a.tr;el.append(label,ar,tr);$('verses').append(el);}}
-function process(text,live){$('transcript').textContent=text||'—';const result=find(text,anchor);if(result.match){const m=result.match;s=m.surah;v=m.ayah;anchor=m.id;matched=true;draw();$('readingState').textContent=live?'TİLAVETLE EŞLEŞTİ':'METİNLE EŞLEŞTİ';message('Ayet bulundu',`${data[s-1].name} · ${v}. ayet${live?' — Dinleme devam ediyor.':''}`);if(live){clearTimeout(stale);stale=setTimeout(()=>{$('readingState').textContent='SON EŞLEŞEN AYET';message('Dinlemeye devam ediyor','Yeni bir eşleşme bekleniyor. Ekranda son bulunan ayet var.');},10000);}}else{message(live?'Tilavet dinleniyor':'Biraz daha metin gerekli',result.reason==='short'?'En az üç belirgin Arapça kelime bekleniyor.':result.reason==='ambiguous'?'Bu ifade birden fazla ayette geçiyor. Birkaç kelime daha okuyun.':'Henüz güvenilir bir eşleşme yok. Daha uzun ve net bir bölüm deneyin.');$('readingState').textContent=matched?'SON EŞLEŞEN AYET':'AYET ARANIYOR';} }
-function stop(){running=false;clearTimeout(restart);clearTimeout(stale);if(recognition){recognition.onend=null;recognition.abort();recognition=null;}$('listen').textContent='Mikrofonu aç';$('orbit').classList.remove('active');$('pill').textContent='Durdu';$('readingState').textContent=matched?'SON EŞLEŞEN AYET':'OKUMA GÖRÜNÜMÜ';}
-function begin(){if(!running)return;const rec=new Speech();recognition=rec;rec.lang='ar-SA';rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=1;
- rec.onstart=()=>{$('pill').textContent='Dinliyor';$('orbit').classList.add('active');message('Tilavet dinleniyor','Herhangi bir sureden birkaç ayet okuyun veya dinletin.');};
- rec.onresult=e=>{if(!running)return;retries=0;let final='',interim='';for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)final+=' '+e.results[i][0].transcript;else interim+=' '+e.results[i][0].transcript;}if(final)tail=(tail+' '+final).trim().split(/\s+/).slice(-18).join(' ');process((tail+' '+interim).trim(),true);};
- rec.onerror=e=>{if(!running)return;if(e.error==='no-speech'){retries=0;message('Ses bekleniyor','Mikrofon açık. Okumaya başladığınızda takip devam eder.');return;}stop();const msgs={'not-allowed':'Mikrofon izni verilmedi. Tarayıcı ayarlarından izin verip yeniden deneyin.','service-not-allowed':'Tarayıcınızın konuşma hizmeti kullanılamıyor. Chrome ile açmayı deneyin.','audio-capture':'Mikrofon bulunamadı veya başka bir uygulama tarafından kullanılıyor.','network':'Konuşma hizmetine bağlanılamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.','language-not-supported':'Bu tarayıcı Arapça tanımayı desteklemiyor. Chrome ile deneyin.'};message('Dinleme durdu',msgs[e.error]||'Ses tanıma kesildi. Yeniden başlatmayı deneyin.');};
- rec.onend=()=>{if(running){$('orbit').classList.remove('active');$('pill').textContent='Bağlanıyor';if(++retries>6){stop();message('Dinleme kesildi','Konuşma hizmeti yanıt vermiyor. Yeniden başlatmayı deneyin.');return;}restart=setTimeout(begin,Math.min(600*retries,3000));}};
- try{rec.start();}catch{stop();message('Mikrofon başlatılamadı','Tarayıcınızda mikrofon iznini kontrol edip tekrar deneyin.');}}
-$('listen').onclick=()=>{if(running){stop();message('Dinleme duraklatıldı','Devam etmek için mikrofonu yeniden açın.');return;}if(!Speech){message('Tarayıcı desteklemiyor','Canlı dinleme için bu sayfayı Chrome ile açın. Metinle eşleştirme ve okuma kullanılabilir.');return;}running=true;tail='';retries=0;$('listen').textContent='Dinlemeyi durdur';$('pill').textContent='Bağlanıyor';begin();};
-function manual(){clearTimeout(stale);anchor=data[s-1].ayahs[v-1].id;tail='';matched=false;$('readingState').textContent='OKUMA GÖRÜNÜMÜ';draw();}
-$('surah').onchange=e=>{s=Number(e.target.value);v=1;manual();};$('verse').onchange=e=>{if(!data)return;v=Math.max(1,Math.min(data[s-1].ayahs.length,parseInt(e.target.value)||1));manual();};
-function step(d){if(!data)return;v+=d;if(v<1){s--;v=data[s-1].ayahs.length;}if(v>data[s-1].ayahs.length){s++;v=1;}manual();}
-$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('font').onclick=()=>{const large=document.body.classList.toggle('large');$('font').textContent=large?'A−':'A+';};$('info').onclick=()=>{$('help').hidden=!$('help').hidden;$('info').setAttribute('aria-expanded',!$('help').hidden);};$('match').onclick=()=>{if(find){if(running)stop();anchor=null;process($('textInput').value,false);}};
+import {createMatcher, mapDisplayWords, normalize} from './matcher.js';
+const $ = id => document.getElementById(id);
+let data, find, s=1, v=1, anchor=null, running=false, recognition=null;
+let restart=null, stale=null, tail='', matched=false, retries=0, highlight=null, lastProcessed='';
+const displayMaps = new Map();
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+function message(title, body) { $('status').textContent=title; $('statusText').textContent=body; }
+function scopeLabel() {
+  $('trackingScope').textContent=anchor ? 'Arama: bu ayet ve sonraki 5 ayet' : 'Arama: tüm Kur’an';
+  $('resetTrack').disabled=!anchor;
+}
+function draw() {
+  const surah=data[s-1];
+  v=Math.max(1,Math.min(surah.ayahs.length,v));
+  $('surah').value=s; $('verse').value=v; $('verse').max=surah.ayahs.length;
+  $('position').textContent=`${s}:${v}`; $('counter').textContent=`${v} / ${surah.ayahs.length}`;
+  $('prev').disabled=s===1&&v===1; $('next').disabled=s===114&&v===surah.ayahs.length;
+  $('verses').replaceChildren(); scopeLabel();
+  for(let i=v-1;i<Math.min(v+1,surah.ayahs.length);i++) {
+    const a=surah.ayahs[i], el=document.createElement('article');
+    el.className='ayah'+(i===v-1?' current':'');
+    const label=document.createElement('div'); label.className='ayah-label';
+    label.textContent=`${i===v-1?'GÖSTERİLEN AYET':'SONRAKİ AYET'} · ${s}:${a.n}`;
+    const ar=document.createElement('p'); ar.className='ar'; ar.lang='ar'; ar.dir='rtl';
+    if(highlight?.id===a.id) {
+      if(!displayMaps.has(a.id)) displayMaps.set(a.id,mapDisplayWords(a));
+      const map=displayMaps.get(a.id), caught=new Set();
+      for(const w of highlight.matchedWords) if(w.id===a.id)
+        for(const p of map.wordParts[w.wordIndex]||[]) caught.add(p);
+      const current=new Set(map.wordParts[highlight.wordIndex]||[]);
+      map.parts.forEach((part,p)=>{
+        if(!caught.has(p)) {ar.append(document.createTextNode(part));return;}
+        const word=document.createElement('mark'); word.textContent=part;
+        word.className=current.has(p)?'caught-word current-word':'caught-word';
+        if(current.has(p)) {word.setAttribute('aria-current','true');word.title='Son yakalanan kelime';}
+        ar.append(word);
+      });
+    } else ar.textContent=a.ar;
+    const tr=document.createElement('p'); tr.className='tr'; tr.textContent=a.tr;
+    el.append(label,ar,tr); $('verses').append(el);
+  }
+}
+function clearHighlight() { highlight=null; if(data) draw(); }
+function process(text, live) {
+  $('transcript').textContent=text||'—';
+  const normalized=normalize(text);
+  if(live && normalized===lastProcessed) return;
+  lastProcessed=normalized;
+  const result=find(text,anchor);
+  if(result.match) {
+    const m=result.match; s=m.surah; v=m.ayah; anchor=m; highlight=m; matched=true; draw();
+    $('readingState').textContent=live?'KELİME TAKİBİ':'METİNLE EŞLEŞTİ';
+    message('Ayet takip ediliyor',`${data[s-1].name} · ${v}. ayet — Koyu renk: son yakalanan kelime.`);
+    clearTimeout(stale);
+    if(live) stale=setTimeout(()=>{
+      clearHighlight(); $('readingState').textContent='SON EŞLEŞEN AYET';
+      message('Dinlemeye devam ediyor','Yeni bir kelime bekleniyor. Başka bölüme geçtiyseniz tüm Kur’an’da yeniden arayın.');
+    },10000);
+  } else {
+    clearTimeout(stale); clearHighlight();
+    message(live?'Tilavet dinleniyor':'Biraz daha metin gerekli',
+      result.reason==='short'?'Birkaç belirgin Arapça kelime bekleniyor.':
+      result.reason==='ambiguous'?'Bu sözler birden fazla yerde geçiyor. Birkaç kelime daha okuyun.':
+      anchor?'Yakındaki ayetlerde eşleşme bekleniyor. Bölüm değiştirdiyseniz “Başka bir bölüm bul” seçeneğini kullanın.':
+      'Henüz güvenilir bir eşleşme yok. Daha uzun ve net bir bölüm deneyin.');
+    $('readingState').textContent=matched?'SON EŞLEŞEN AYET':'AYET ARANIYOR';
+  }
+}
+function stop() {
+  running=false; clearTimeout(restart); clearTimeout(stale);
+  if(recognition) {recognition.onend=null; recognition.abort(); recognition=null;}
+  $('listen').textContent='Mikrofonu aç'; $('orbit').classList.remove('active'); $('pill').textContent='Durdu';
+  clearHighlight(); $('readingState').textContent=matched?'SON EŞLEŞEN AYET':'OKUMA GÖRÜNÜMÜ';
+}
+function begin() {
+  if(!running) return;
+  const rec=new Speech(); recognition=rec;
+  rec.lang='ar-SA'; rec.continuous=true; rec.interimResults=true; rec.maxAlternatives=1;
+  const sessionBase=tail;
+  rec.onstart=()=>{
+    if(recognition!==rec||!running) return;
+    $('pill').textContent='Dinliyor'; $('orbit').classList.add('active');
+    message('Tilavet dinleniyor',anchor?'Bulunan ayetten okumaya devam edebilirsiniz.':'Herhangi bir sureden birkaç ayet okuyun veya dinletin.');
+  };
+  rec.onresult=e=>{
+    if(!running||recognition!==rec) return;
+    retries=0; let final='',interim='';
+    // Rebuild this session so revised interim results never duplicate old text.
+    for(let i=0;i<e.results.length;i++) {
+      if(e.results[i].isFinal) final+=' '+e.results[i][0].transcript;
+      else interim+=' '+e.results[i][0].transcript;
+    }
+    tail=(sessionBase+' '+final).trim().split(/\s+/).slice(-18).join(' ');
+    process((tail+' '+interim).trim(),true);
+  };
+  rec.onerror=e=>{
+    if(!running||recognition!==rec) return;
+    if(e.error==='no-speech') {retries=0;message('Ses bekleniyor','Mikrofon açık. Okumaya başladığınızda takip devam eder.');return;}
+    stop();
+    const msgs={'not-allowed':'Mikrofon izni verilmedi. Tarayıcı ayarlarından izin verip yeniden deneyin.','service-not-allowed':'Tarayıcınızın konuşma hizmeti kullanılamıyor. Chrome ile açmayı deneyin.','audio-capture':'Mikrofon bulunamadı veya başka bir uygulama tarafından kullanılıyor.','network':'Konuşma hizmetine bağlanılamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.','language-not-supported':'Bu tarayıcı Arapça tanımayı desteklemiyor. Chrome ile deneyin.'};
+    message('Dinleme durdu',msgs[e.error]||'Ses tanıma kesildi. Yeniden başlatmayı deneyin.');
+  };
+  rec.onend=()=>{
+    if(running&&recognition===rec) {
+      $('orbit').classList.remove('active'); $('pill').textContent='Bağlanıyor';
+      if(++retries>6) {stop();message('Dinleme kesildi','Konuşma hizmeti yanıt vermiyor. Yeniden başlatmayı deneyin.');return;}
+      restart=setTimeout(begin,Math.min(600*retries,3000));
+    }
+  };
+  try {rec.start();} catch {stop();message('Mikrofon başlatılamadı','Tarayıcınızda mikrofon iznini kontrol edip tekrar deneyin.');}
+}
+function freshTranscript() {
+  tail=''; lastProcessed=''; retries=0; clearTimeout(stale); clearHighlight();
+  $('transcript').textContent='—';
+  if(running) {
+    clearTimeout(restart);
+    if(recognition) {recognition.onend=null;recognition.abort();recognition=null;}
+    restart=setTimeout(begin,250);
+  }
+}
+$('listen').onclick=()=>{
+  if(running) {stop();message('Dinleme duraklatıldı','Devam etmek için mikrofonu yeniden açın.');return;}
+  if(!Speech) {message('Tarayıcı desteklemiyor','Canlı dinleme için bu sayfayı Chrome ile açın. Metinle eşleştirme ve okuma kullanılabilir.');return;}
+  running=true; tail=''; lastProcessed=''; retries=0;
+  $('listen').textContent='Dinlemeyi durdur'; $('pill').textContent='Bağlanıyor'; begin();
+};
+$('resetTrack').onclick=()=>{
+  anchor=null; matched=false; freshTranscript(); scopeLabel();
+  $('readingState').textContent='TÜM KUR’AN’DA ARANIYOR';
+  message('Yeni bölüm aranıyor','Herhangi bir sureden birkaç belirgin kelime okuyun.');
+};
+function manual() {
+  anchor={id:data[s-1].ayahs[v-1].id}; matched=false; freshTranscript();
+  $('readingState').textContent='OKUMA GÖRÜNÜMÜ'; draw();
+}
+$('surah').onchange=e=>{s=Number(e.target.value);v=1;manual();};
+$('verse').onchange=e=>{if(!data)return;v=Math.max(1,Math.min(data[s-1].ayahs.length,parseInt(e.target.value)||1));manual();};
+function step(d) {
+  if(!data) return;
+  v+=d; if(v<1) {s--;v=data[s-1].ayahs.length;}
+  if(v>data[s-1].ayahs.length) {s++;v=1;} manual();
+}
+$('prev').onclick=()=>step(-1); $('next').onclick=()=>step(1);
+$('font').onclick=()=>{const large=document.body.classList.toggle('large');$('font').textContent=large?'A−':'A+';};
+$('info').onclick=()=>{$('help').hidden=!$('help').hidden;$('info').setAttribute('aria-expanded',!$('help').hidden);};
+$('match').onclick=()=>{if(find){if(running)stop();process($('textInput').value,false);}};
 window.addEventListener('pagehide',stop);
-async function load(){try{const response=await fetch('./quran.json');if(!response.ok)throw Error();data=await response.json();find=createMatcher(data);$('surah').replaceChildren(...data.map(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=`${x.id}. ${x.name}`;return o;}));$('surah').disabled=false;$('listen').disabled=false;draw();message('Tilaveti dinlemeye hazır',Speech?'Mikrofonu açın, okunan ayeti birlikte takip edelim.':'Bu tarayıcı canlı dinlemeyi desteklemiyor. Chrome ile açın; burada metinle deneyebilirsiniz.');}catch{message('Metinler yüklenemedi','Bağlantınızı kontrol edin ve tekrar deneyin.');$('verses').textContent='Kur’an metni yüklenemedi.';$('listen').textContent='Yeniden yükle';$('listen').disabled=false;$('listen').onclick=()=>location.reload();}}
+async function load() {
+  try {
+    const response=await fetch('./quran.json'); if(!response.ok) throw Error();
+    data=await response.json(); find=createMatcher(data);
+    $('surah').replaceChildren(...data.map(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=`${x.id}. ${x.name}`;return o;}));
+    $('surah').disabled=false; $('listen').disabled=false; draw();
+    message('Tilaveti dinlemeye hazır',Speech?'Mikrofonu açın, okunan ayeti birlikte takip edelim.':'Bu tarayıcı canlı dinlemeyi desteklemiyor. Chrome ile açın; burada metinle deneyebilirsiniz.');
+  } catch {
+    message('Metinler yüklenemedi','Bağlantınızı kontrol edin ve tekrar deneyin.');
+    $('verses').textContent='Kur’an metni yüklenemedi.'; $('listen').textContent='Yeniden yükle';
+    $('listen').disabled=false; $('listen').onclick=()=>location.reload();
+  }
+}
 load();
