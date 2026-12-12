@@ -60,11 +60,42 @@ export function createMatcher(surahs) {
       }
       return {reason:'short', scope};
     }
-    const n = ts.length, starts = new Set();
-    ts.forEach((w,i) => (index.get(w)||[]).forEach(p => {
-      if (p < lower || p > upper) return;
-      for (let d=-2; d<=2; d++) if (p-i+d >= lower && p-i+d <= upper) starts.add(p-i+d);
-    }));
+    // Every accepted alignment ends on the spoken word. Use its postings
+    // instead of expanding every occurrence of common words in the prefix.
+    const n=ts.length, starts=new Set(), ends=[];
+    for(const end of index.get(ts[n-1])||[]) {
+      if(end>upper) break;
+      if(end<lower+2 || (lock && refs[end].id<lockedId) ||
+         (Number.isInteger(cursor) && end<cursor-2)) continue;
+      ends.push(end);
+    }
+    const exact=[];
+    for(const end of ends) {
+      const start=end-n+1;
+      if(start<lower || !ts.every((w,i)=>w===words[start+i])) continue;
+      const score=1+(Number.isInteger(cursor) ? .06/(1+Math.abs(end-cursor-1)) : 0);
+      exact.push({...refs[end],end,raw:1,score,matchedWords:refs.slice(start,end+1)});
+    }
+    // Even one edit in the longest window loses more than the proximity bonus.
+    if(exact.length) return resolve(exact,scope);
+    if(n<4) return {reason:'none',scope};
+    for(const end of ends) {
+      for(let len=Math.max(3,n-2);len<=n+2;len++) {
+        const start=end-len+1;
+        if(start<lower) break;
+        const budget=Math.floor(.22*Math.max(n,len));
+        if(Math.abs(n-len)>budget) continue;
+        // Each edit can account for at most one absent input token.
+        let missed=0;
+        for(let i=0;i<n-1 && missed<=budget;i++) {
+          let present=false;
+          for(let k=Math.max(start,start+i-budget);k<=Math.min(end,start+i+budget);k++)
+            if(words[k]===ts[i]) {present=true;break;}
+          if(!present) missed++;
+        }
+        if(missed<=budget) starts.add(start);
+      }
+    }
     const best = new Map();
     for (const start of starts) {
       const len = Math.min(n+2, upper-start+1);
@@ -87,9 +118,12 @@ export function createMatcher(surahs) {
         best.set(end,{...ref,end,raw,score,matchedWords:matchedWords.reverse()});
       }
     }
-    const ranked=[...best.values()].sort((a,b)=>b.score-a.score);
+    return resolve([...best.values()],scope);
+  }
+  function resolve(ranked,scope) {
+    ranked.sort((a,b)=>b.score-a.score);
     if(!ranked.length) return {reason:'none',scope};
-    if(ranked[1] && ranked[0].score-ranked[1].score<.025) return {reason:'ambiguous',scope};
+    if(ranked[1] && ranked[0].score-ranked[1].score<.025) return {reason:'ambiguous',scope,choices:ranked.filter(m=>m.raw===1 && ranked[0].score-m.score<.025)};
     return {match:ranked[0],scope};
   };
   return (text, anchor=null) => {
