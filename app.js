@@ -2,6 +2,7 @@ import {createMatcher, mapDisplayWords, normalize} from './matcher.js';
 const $ = id => document.getElementById(id);
 let data, find, s=1, v=1, anchor=null, running=false, recognition=null;
 let restart=null, stale=null, tail='', matched=false, retries=0, highlight=null, lastProcessed='';
+const names="Fâtiha|Bakara|Âl-i İmrân|Nisâ|Mâide|En‘âm|A‘râf|Enfâl|Tevbe|Yûnus|Hûd|Yûsuf|Ra‘d|İbrâhim|Hicr|Nahl|İsrâ|Kehf|Meryem|Tâhâ|Enbiyâ|Hac|Mü’minûn|Nûr|Furkân|Şuarâ|Neml|Kasas|Ankebût|Rûm|Lokmân|Secde|Ahzâb|Sebe’|Fâtır|Yâsîn|Sâffât|Sâd|Zümer|Mü’min|Fussilet|Şûrâ|Zuhruf|Duhân|Câsiye|Ahkâf|Muhammed|Fetih|Hucurât|Kâf|Zâriyât|Tûr|Necm|Kamer|Rahmân|Vâkıa|Hadîd|Mücâdele|Haşr|Mümtehine|Saf|Cum‘a|Münâfikûn|Tegâbün|Talâk|Tahrîm|Mülk|Kalem|Hâkka|Meâric|Nûh|Cin|Müzzemmil|Müddessir|Kıyâmet|İnsan|Mürselât|Nebe’|Nâziât|Abese|Tekvîr|İnfitâr|Mutaffifîn|İnşikâk|Bürûc|Târık|A‘lâ|Gâşiye|Fecr|Beled|Şems|Leyl|Duhâ|İnşirâh|Tîn|Alak|Kadir|Beyyine|Zilzâl|Âdiyât|Kâria|Tekâsür|Asr|Hümeze|Fîl|Kureyş|Mâûn|Kevser|Kâfirûn|Nasr|Tebbet|İhlâs|Felak|Nâs".split("|");
 const displayMaps = new Map();
 const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
 function message(title, body) { $('status').textContent=title; $('statusText').textContent=body; }
@@ -40,14 +41,35 @@ function draw() {
     el.append(label,ar,tr); $('verses').append(el);
   }
 }
-function clearHighlight() { highlight=null; if(data) draw(); }
-function process(text, live) {
+function clearHighlight() { document.body.classList.remove('waiting'); highlight=null; if(data) draw(); }
+let choices=[];
+function offer(matches=[]) {
+  choices=matches;
+  $('choices').hidden=!matches.length;
+  $('candidate').replaceChildren();
+  if(!matches.length) return;
+  const placeholder=new Option(matches.length+' eşleşme · Ayet seçin','');
+  placeholder.disabled=true;
+  $('candidate').append(placeholder);
+  matches.forEach((m,i)=>$('candidate').append(new Option(
+    names[m.surah-1]+' · '+m.surah+':'+m.ayah+' · '+(m.wordIndex+1)+'. kelime',String(i))));
+  $('candidate').value='';
+}
+$('candidate').onchange=()=>{
+  const selected=choices[$('candidate').value];
+  if(!selected) return;
+  freshTranscript();
+  process('',running,selected);
+};
+function process(text, live, selected=null) {
   $('transcript').textContent=text||'—';
   const normalized=normalize(text);
-  if(live && normalized===lastProcessed) return;
+  if(!selected && live && normalized===lastProcessed) return;
   lastProcessed=normalized;
-  const result=find(text,anchor);
+  const result=selected ? {match:selected} : find(text,anchor);
+  offer(result.choices);
   if(result.match) {
+    document.body.classList.remove('waiting');
     const m=result.match; const moved=highlight?.end!==m.end; s=m.surah; v=m.ayah; anchor=m; highlight=m; matched=true; draw();
     if(live && moved) {
       const word=document.querySelector('.current-word');
@@ -63,8 +85,14 @@ function process(text, live) {
       message('Dinlemeye devam ediyor','Yeni bir kelime bekleniyor. Başka bölüme geçtiyseniz tüm Kur’an’da yeniden arayın.');
     },10000);
   } else {
-    clearTimeout(stale); clearHighlight();
-    message(live?'Tilavet dinleniyor':'Biraz daha metin gerekli',
+    if(live && highlight) {
+      if(!document.body.classList.contains('waiting')) {
+        clearTimeout(stale); document.body.classList.add('waiting');
+        stale=setTimeout(clearHighlight,1600);
+      }
+    } else { clearTimeout(stale); clearHighlight(); }
+    message(choices.length?'Birden fazla ayet bulundu':live?'Tilavet dinleniyor':'Biraz daha metin gerekli',
+      choices.length?'Listeden ayeti seçin veya birkaç kelime daha okuyun.':
       result.reason==='short'?'Birkaç belirgin Arapça kelime bekleniyor.':
       result.reason==='ambiguous'?'Bu sözler birden fazla yerde geçiyor. Birkaç kelime daha okuyun.':
       anchor?'Yakındaki ayetlerde eşleşme bekleniyor. Bölüm değiştirdiyseniz “Başka bir bölüm bul” seçeneğini kullanın.':
@@ -73,7 +101,7 @@ function process(text, live) {
   }
 }
 function stop() {
-  running=false; document.body.classList.remove('listening'); clearTimeout(restart); clearTimeout(stale);
+  offer(); running=false; document.body.classList.remove('listening'); clearTimeout(restart); clearTimeout(stale);
   if(recognition) {recognition.onend=null; recognition.abort(); recognition=null;}
   $('listen').textContent='Mikrofonu aç'; $('orbit').classList.remove('active'); $('pill').textContent='Durdu';
   clearHighlight(); $('readingState').textContent=matched?'SON EŞLEŞEN AYET':'OKUMA GÖRÜNÜMÜ';
@@ -116,6 +144,7 @@ function begin() {
   try {rec.start();} catch {stop();message('Mikrofon başlatılamadı','Tarayıcınızda mikrofon iznini kontrol edip tekrar deneyin.');}
 }
 function freshTranscript() {
+  offer();
   tail=''; lastProcessed=''; retries=0; clearTimeout(stale); clearHighlight();
   $('transcript').textContent='—';
   if(running) {
@@ -127,7 +156,7 @@ function freshTranscript() {
 $('listen').onclick=()=>{
   if(running) {stop();message('Dinleme duraklatıldı','Devam etmek için mikrofonu yeniden açın.');return;}
   if(!Speech) {message('Tarayıcı desteklemiyor','Canlı dinleme için bu sayfayı Chrome ile açın. Metinle eşleştirme ve okuma kullanılabilir.');return;}
-  running=true; document.body.classList.add('listening'); tail=''; lastProcessed=''; retries=0;
+  offer(); running=true; document.body.classList.add('listening'); tail=''; lastProcessed=''; retries=0;
   $('listen').textContent='Dinlemeyi durdur'; $('pill').textContent='Bağlanıyor'; begin();
 };
 $('resetTrack').onclick=()=>{
@@ -147,14 +176,34 @@ function step(d) {
   if(v>data[s-1].ayahs.length) {s++;v=1;} manual();
 }
 $('prev').onclick=()=>step(-1); $('next').onclick=()=>step(1);
-$('font').onclick=()=>{const large=document.body.classList.toggle('large');$('font').textContent=large?'A−':'A+';};
+function preference(key,value) {
+  try {
+    if(value===undefined) return localStorage.getItem('ayet.'+key)==='1';
+    localStorage.setItem('ayet.'+key,value?'1':'0');
+  } catch {return false;}
+}
+function readerStyle() {
+  const hidden=preference('hideMeal'), large=preference('large');
+  document.body.classList.toggle('arabic-only',hidden);
+  document.body.classList.toggle('large',large);
+  $('meal').setAttribute('aria-pressed',String(!hidden));
+  $('font').textContent=large?'A−':'A+';
+  $('font').setAttribute('aria-label',large?'Arapça yazıyı küçült':'Arapça yazıyı büyüt');
+}
+readerStyle();
+$('meal').onclick=()=>{
+  const hidden=document.body.classList.toggle('arabic-only');
+  $('meal').setAttribute('aria-pressed',String(!hidden));
+  preference('hideMeal',hidden);
+};
+$('font').onclick=()=>{const large=document.body.classList.toggle('large');preference('large',large);$('font').setAttribute('aria-label',large?'Arapça yazıyı küçült':'Arapça yazıyı büyüt');$('font').textContent=large?'A−':'A+';};
 $('info').onclick=()=>{$('help').hidden=!$('help').hidden;$('info').setAttribute('aria-expanded',!$('help').hidden);};
 $('match').onclick=()=>{if(find){if(running)stop();process($('textInput').value,false);}};
 window.addEventListener('pagehide',stop);
 async function load() {
   try {
     const response=await fetch('./quran.json'); if(!response.ok) throw Error();
-    data=await response.json(); find=createMatcher(data);
+    data=await response.json(); data.forEach(x=>x.name=names[x.id-1]); find=createMatcher(data);
     $('surah').replaceChildren(...data.map(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=`${x.id}. ${x.name}`;return o;}));
     $('surah').disabled=false; $('listen').disabled=false; draw();
     message('Tilaveti dinlemeye hazır',Speech?'Mikrofonu açın, okunan ayeti birlikte takip edelim.':'Bu tarayıcı canlı dinlemeyi desteklemiyor. Chrome ile açın; burada metinle deneyebilirsiniz.');
