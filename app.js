@@ -48,7 +48,13 @@ function process(text, live) {
   lastProcessed=normalized;
   const result=find(text,anchor);
   if(result.match) {
-    const m=result.match; s=m.surah; v=m.ayah; anchor=m; highlight=m; matched=true; draw();
+    const m=result.match; const moved=highlight?.end!==m.end; s=m.surah; v=m.ayah; anchor=m; highlight=m; matched=true; draw();
+    if(live && moved) {
+      const word=document.querySelector('.current-word');
+      const box=word?.getBoundingClientRect();
+      if(box && (box.top<0 || box.bottom>window.innerHeight-65))
+        word.scrollIntoView({block:'center'});
+    }
     $('readingState').textContent=live?'KELİME TAKİBİ':'METİNLE EŞLEŞTİ';
     message('Ayet takip ediliyor',`${data[s-1].name} · ${v}. ayet — Koyu renk: son yakalanan kelime.`);
     clearTimeout(stale);
@@ -67,7 +73,7 @@ function process(text, live) {
   }
 }
 function stop() {
-  running=false; clearTimeout(restart); clearTimeout(stale);
+  running=false; document.body.classList.remove('listening'); clearTimeout(restart); clearTimeout(stale);
   if(recognition) {recognition.onend=null; recognition.abort(); recognition=null;}
   $('listen').textContent='Mikrofonu aç'; $('orbit').classList.remove('active'); $('pill').textContent='Durdu';
   clearHighlight(); $('readingState').textContent=matched?'SON EŞLEŞEN AYET':'OKUMA GÖRÜNÜMÜ';
@@ -76,7 +82,7 @@ function begin() {
   if(!running) return;
   const rec=new Speech(); recognition=rec;
   rec.lang='ar-SA'; rec.continuous=true; rec.interimResults=true; rec.maxAlternatives=1;
-  const sessionBase=tail;
+  let committed=0;
   rec.onstart=()=>{
     if(recognition!==rec||!running) return;
     $('pill').textContent='Dinliyor'; $('orbit').classList.add('active');
@@ -86,12 +92,12 @@ function begin() {
     if(!running||recognition!==rec) return;
     retries=0; let final='',interim='';
     // Rebuild this session so revised interim results never duplicate old text.
-    for(let i=0;i<e.results.length;i++) {
-      if(e.results[i].isFinal) final+=' '+e.results[i][0].transcript;
+    for(let i=committed;i<e.results.length;i++) {
+      if(e.results[i].isFinal) {final+=' '+e.results[i][0].transcript; committed=i+1;}
       else interim+=' '+e.results[i][0].transcript;
     }
-    tail=(sessionBase+' '+final).trim().split(/\s+/).slice(-18).join(' ');
-    process((tail+' '+interim).trim(),true);
+    tail=(tail+' '+final).trim().split(/\s+/).slice(-18).join(' ');
+    process((tail+' '+interim).trim().split(/\s+/).slice(-18).join(' '),true);
   };
   rec.onerror=e=>{
     if(!running||recognition!==rec) return;
@@ -121,7 +127,7 @@ function freshTranscript() {
 $('listen').onclick=()=>{
   if(running) {stop();message('Dinleme duraklatıldı','Devam etmek için mikrofonu yeniden açın.');return;}
   if(!Speech) {message('Tarayıcı desteklemiyor','Canlı dinleme için bu sayfayı Chrome ile açın. Metinle eşleştirme ve okuma kullanılabilir.');return;}
-  running=true; tail=''; lastProcessed=''; retries=0;
+  running=true; document.body.classList.add('listening'); tail=''; lastProcessed=''; retries=0;
   $('listen').textContent='Dinlemeyi durdur'; $('pill').textContent='Bağlanıyor'; begin();
 };
 $('resetTrack').onclick=()=>{

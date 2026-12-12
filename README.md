@@ -71,7 +71,7 @@ Recognized words are mapped to the unchanged Uthmani text, accounting for joined
 
 - This is a browser speech-recognition implementation, not a specialized Quran acoustic model.
 - Recognition of every passage is not guaranteed. Melodic recitation, noise, short phrases, and repeated passages can cause missed or incorrect matches.
-- Text matching and display were checked during development. Real microphone accuracy has not been validated with recorded or live recitation.
+- A [real-time test with three Al-Fatihah recordings](recitation-test.md) found 12 of 21 ayahs and 12 of 87 word positions during their reference intervals. The test used direct audio input. Physical microphone accuracy remains unverified.
 - A working network connection may be required by the browser speech service. Continuous operation in the background or with the screen locked is not guaranteed.
 - The app does not store audio recordings. The browser may send audio to its own speech-recognition provider.
 - Quran text is bundled locally; Google Fonts is an external font request.

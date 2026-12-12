@@ -40,7 +40,7 @@ export function createMatcher(surahs) {
     });
     ranges.set(a.id, {start, end:words.length-1});
   }
-  return (text, anchor = null) => {
+  function search(text, anchor = null) {
     const ts = normalize(text).split(' ').filter(Boolean).slice(-14);
     const lockedId = typeof anchor === 'number' ? anchor : anchor?.id;
     const lock = ranges.get(lockedId), cursor = typeof anchor === 'object' ? anchor?.end : null;
@@ -91,5 +91,21 @@ export function createMatcher(surahs) {
     if(!ranked.length) return {reason:'none',scope};
     if(ranked[1] && ranked[0].score-ranked[1].score<.025) return {reason:'ambiguous',scope};
     return {match:ranked[0],scope};
+  };
+  return (text, anchor=null) => {
+    // Speech services sometimes separate conjunctions from their word.
+    const normalized=normalize(text).replace(/(^| )(و|ف) +(?=[ا-ي])/g,'$1$2');
+    const tokens=normalized.split(' ').slice(-14);
+    const primary=search(tokens.join(' '),anchor);
+    if(primary.match || primary.reason!=='none') return primary;
+    // Discard stale context only when the new ending is exact and distinct.
+    const minimum=anchor ? 4 : 6;
+    for(const size of [8,6,4]){
+      if(size<minimum || size>=tokens.length) continue;
+      const suffix=search(tokens.slice(-size).join(' '),anchor);
+      if(suffix.reason==='ambiguous') break;
+      if(suffix.match?.raw===1) return suffix;
+    }
+    return primary;
   };
 }
