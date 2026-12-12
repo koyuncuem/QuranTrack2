@@ -1,8 +1,11 @@
-# Ayet — Live Quran Tracker
+# QuranListener v4 — Live Quran Tracker
 
 A Turkish-language web app that listens to Arabic Quran recitation, finds the matching ayah, and displays the Arabic text alongside the Diyanet Turkish translation.
 
 ## Features
+
+- Choose an exact occurrence of repeated passages, including the 31 repetitions in Surah Ar-Rahman.
+- Turkish surah names and locally saved translation visibility and font size.
 
 - All 114 surahs and 6,236 ayahs bundled with the app.
 - Browser microphone recognition in Arabic, including interim results.
