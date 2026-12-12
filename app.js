@@ -1,3 +1,4 @@
+import {verseWindow} from './sequence.js';
 import {createMatcher, mapDisplayWords, normalize} from './matcher.js';
 const $ = id => document.getElementById(id);
 let data, find, s=1, v=1, anchor=null, running=false, recognition=null;
@@ -17,11 +18,19 @@ function draw() {
   $('position').textContent=`${s}:${v}`; $('counter').textContent=`${v} / ${surah.ayahs.length}`;
   $('prev').disabled=s===1&&v===1; $('next').disabled=s===114&&v===surah.ayahs.length;
   $('verses').replaceChildren(); scopeLabel();
-  for(let i=v-1;i<Math.min(v+1,surah.ayahs.length);i++) {
-    const a=surah.ayahs[i], el=document.createElement('article');
-    el.className='ayah'+(i===v-1?' current':'');
+  for(const [slot,{chapter,verse:a,label:title}] of verseWindow(data,s,v).entries()) {
+    if(!a) {
+      const edge=document.createElement('div');
+      edge.className='boundary';
+      edge.textContent=slot===0?'Kur’an’ın başlangıcı':'Kur’an’ın sonu';
+      $('verses').append(edge);
+      continue;
+    }
+    const el=document.createElement('article');
+    el.className=slot===1?'ayah current':'ayah context';
+    if(slot===1) el.setAttribute('aria-current','true');
     const label=document.createElement('div'); label.className='ayah-label';
-    label.textContent=`${i===v-1?'GÖSTERİLEN AYET':'SONRAKİ AYET'} · ${s}:${a.n}`;
+    label.textContent=title+' · '+chapter.name+' '+chapter.id+':'+a.n;
     const ar=document.createElement('p'); ar.className='ar'; ar.lang='ar'; ar.dir='rtl';
     if(highlight?.id===a.id) {
       if(!displayMaps.has(a.id)) displayMaps.set(a.id,mapDisplayWords(a));
@@ -40,6 +49,25 @@ function draw() {
     const tr=document.createElement('p'); tr.className='tr'; tr.textContent=a.tr;
     el.append(label,ar,tr); $('verses').append(el);
   }
+}
+// Move once per verse. On long verses track the current line only as it
+// leaves the central reading area, so individual words do not shake the view.
+function follow(changed) {
+  const id=data[s-1].ayahs[v-1].id;
+  requestAnimationFrame(()=>{
+    if(data[s-1].ayahs[v-1].id!==id) return;
+    const card=$('verses').querySelector('.current');
+    const box=card.getBoundingClientRect();
+    const height=running && matchMedia('(max-width:800px)').matches
+      ? $('listen').getBoundingClientRect().top-8 : window.innerHeight;
+    const line=card.querySelector('.current-word')?.getBoundingClientRect();
+    let delta=box.top+box.height/2-height/2;
+    if(box.height>height*.8) {
+      if(!changed && (!line || (line.top>height*.25 && line.bottom<height*.75))) return;
+      delta=line ? line.top+line.height/2-height/2 : box.top-height*.12;
+    } else if(!changed && Math.abs(delta)<32) return;
+    if(Math.abs(delta)>2) window.scrollBy({top:delta,behavior:'instant'});
+  });
 }
 function clearHighlight() { document.body.classList.remove('waiting'); highlight=null; if(data) draw(); }
 let choices=[];
@@ -70,13 +98,10 @@ function process(text, live, selected=null) {
   offer(result.choices);
   if(result.match) {
     document.body.classList.remove('waiting');
-    const m=result.match; const moved=highlight?.end!==m.end; s=m.surah; v=m.ayah; anchor=m; highlight=m; matched=true; draw();
-    if(live && moved) {
-      const word=document.querySelector('.current-word');
-      const box=word?.getBoundingClientRect();
-      if(box && (box.top<0 || box.bottom>window.innerHeight-65))
-        word.scrollIntoView({block:'center'});
-    }
+    const m=result.match;
+    const changed=!live || !highlight || highlight.id!==m.id;
+    s=m.surah; v=m.ayah; anchor=m; highlight=m; matched=true; draw();
+    follow(changed);
     $('readingState').textContent=live?'KELİME TAKİBİ':'METİNLE EŞLEŞTİ';
     message('Ayet takip ediliyor',`${data[s-1].name} · ${v}. ayet — Koyu renk: son yakalanan kelime.`);
     clearTimeout(stale);
@@ -166,7 +191,7 @@ $('resetTrack').onclick=()=>{
 };
 function manual() {
   anchor={id:data[s-1].ayahs[v-1].id}; matched=false; freshTranscript();
-  $('readingState').textContent='OKUMA GÖRÜNÜMÜ'; draw();
+  $('readingState').textContent='OKUMA GÖRÜNÜMÜ'; draw(); follow(true);
 }
 $('surah').onchange=e=>{s=Number(e.target.value);v=1;manual();};
 $('verse').onchange=e=>{if(!data)return;v=Math.max(1,Math.min(data[s-1].ayahs.length,parseInt(e.target.value)||1));manual();};

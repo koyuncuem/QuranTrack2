@@ -20,3 +20,25 @@
 @media(max-width:510px){.reader-toolbar{display:grid;grid-template-columns:minmax(0,1fr) 55px auto auto;padding:14px 10px;gap:5px}.reader-toolbar .quiet{padding:9px 7px;font-size:14px}.reader-toolbar input{width:52px}.reader-toolbar select{width:100%;font-size:16px;padding-right:0}}
 
 @media(max-width:540px){.brand{gap:5px;font-size:25px}.brand small{font-size:12px;padding:1px 5px}#info{padding:10px 0 10px 4px;font-size:13px}header{height:auto;min-height:68px;flex-wrap:wrap;gap:5px}}
+
+/* Keep adjacent verses legible while giving the middle verse more space. */
+#verses{overflow-anchor:none}
+.ayah.context{padding:14px 0;border:0;opacity:1}
+.context .ar{font-size:24px;line-height:1.75;margin-bottom:6px;color:#46645a}
+.large .context .ar{font-size:30px}
+.context .tr{font-size:15px;line-height:1.55;color:#62746b}
+.ayah .ayah-label{color:#586e63;letter-spacing:.8px;margin-bottom:6px}
+.ayah.current{margin-block:4px;border-color:#bfd4c3;box-shadow:inset 4px 0 #246350}
+.current .ayah-label{color:#174b3e;font-weight:700}
+.boundary{padding:18px 0;text-align:center;font-size:13px;color:#62746b}
+.reader-bottom{border-top:1px solid #e9ede7}
+main:has(.current-word){padding-bottom:max(24px,calc(50svh - 215px))}
+@media(max-width:800px){
+  .ayah.context{padding:10px 0}
+  .context .ar{font-size:21px}
+  .large .context .ar{font-size:26px}
+  .context .tr{font-size:14px}
+  .ayah.current{padding:15px 14px}
+  .current .ar{line-height:1.8;margin-bottom:9px}
+  .ayah .ayah-label{font-size:11px;letter-spacing:.4px}
+}
