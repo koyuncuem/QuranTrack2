@@ -43,3 +43,17 @@ for(const s of q)for(const a of s.ayahs)if(a.id%37===0){
  mappings++;
 }
 console.log(`Tracking tests passed: lock, reset, short next words, boundaries, repeated phrases, progressive positions, and ${mappings} display mappings.`);
+const repeated=find('فباي الاء ربكما تكذبان');
+assert.equal(repeated.choices.length,31);
+assert.ok(repeated.choices.every(m=>m.surah===55 && m.raw===1));
+assert.equal(repeated.choices[0].ayah,13);
+assert.equal(find('خلق الانسان',repeated.choices[0]).match?.ayah,14);
+let checked=0;
+for(const s of q) for(const a of s.ayahs) {
+ const tokens=normalize(a.plain).split(' ');
+ if(tokens.length<3) continue;
+ const result=find(a.plain);
+ assert.ok((result.choices??[result.match]).some(m=>m?.id===a.id && m.wordIndex===tokens.length-1),a.id+' missing');
+ checked++;
+}
+console.log(checked,'full ayah lookups passed, including repeated passages.');
