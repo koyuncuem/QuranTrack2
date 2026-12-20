@@ -1,6 +1,14 @@
-# QuranListener v4 — Live Quran Tracker
+# QuranListener v5 — Live Quran Tracker
 
 A Turkish-language web app that listens to Arabic Quran recitation, finds the matching ayah, and displays the Arabic text alongside the Diyanet Turkish translation.
+
+## Cami mode (default)
+
+Open via HTTPS or localhost, select **Cami · Tilavet modeli** and press **Mikrofonu aç**. Allow about 130 MB of downloads on the first run. The browser may evict its cache. Keep the screen on. A signal meter distinguishes low input from a failed transcription. Use **Tarayıcı** for the previous browser engine. Switching requires stopping first.
+
+The local worker loads Transformers.js 3.7.6 from jsDelivr and [Mustanad’s q8 ONNX conversion](https://huggingface.co/Mustanad/whisper-base-ar-quran-onnx) of Tarteel's Quran Whisper Base model from Hugging Face. Audio stays on the device in this mode. A high-pass filter, limited peak normalization and overlapping windows up to 8.5 seconds preserve context. The recognizer runs every 2.8 seconds during continuous speech or after a pause. A slow device may skip windows. Last-word highlighting indicates the last matched transcript position. Inferences can lag by several seconds, omit words or invent text.
+
+Build a downloadable file with `python3 standalone.py QuranListener-v5.html`. It embeds the reader and Quran data. External models and runtime still require internet. Some mobile browsers require HTTPS to access a microphone.
 
 ## Features
 
@@ -66,15 +74,15 @@ Use HTTPS for a hosted app; microphone access generally requires a secure contex
 
 ## How recognition works
 
-The browser speech recognition service transcribes Arabic microphone input. The matcher first compares recent recognized words against the full bundled Quran. After a match, it searches only the current ayah and the next five; preceding words are retained solely as transcript context. Short one- or two-word phrases can advance from an established word position. Use **Başka bir bölüm bul** to release the lock when recitation jumps elsewhere. Selecting an ayah manually also narrows the search around that selection.
+The selected recognition engine transcribes Arabic microphone input. The matcher first compares recent recognized words against the full bundled Quran. After a match, it searches only the current ayah and the next five; preceding words are retained solely as transcript context. Short one- or two-word phrases can advance from an established word position. Use **Başka bir bölüm bul** to release the lock when recitation jumps elsewhere. Selecting an ayah manually also narrows the search around that selection.
 
 Recognized words are mapped to the unchanged Uthmani text, accounting for joined words and pause signs. Pale highlights show caught words in the recent phrase; the darker highlight marks the latest word. Unmatched words are not highlighted. Highlights clear when matching is lost, after ten seconds without a new transcript, or when listening stops. This is transcript-based highlighting with speech-service latency, not acoustic word timestamps.
 
 ## Limitations and privacy
 
-- This is a browser speech-recognition implementation, not a specialized Quran acoustic model.
+- The optional browser engine uses general Arabic speech recognition.
 - Recognition of every passage is not guaranteed. Melodic recitation, noise, short phrases, and repeated passages can cause missed or incorrect matches.
-- A [real-time test with three Al-Fatihah recordings](recitation-test.md) found 12 of 21 ayahs and 12 of 87 word positions during their reference intervals. The test used direct audio input. Physical microphone accuracy remains unverified.
+- A previous browser-mode [real-time test with three Al-Fatihah recordings](recitation-test.md) found 12 of 21 ayahs and 12 of 87 word positions during their reference intervals. The test used direct audio input. Physical microphone accuracy remains unverified.
 - A working network connection may be required by the browser speech service. Continuous operation in the background or with the screen locked is not guaranteed.
 - The app does not store audio recordings. The browser may send audio to its own speech-recognition provider.
 - Quran text is bundled locally; Google Fonts is an external font request.
@@ -98,6 +106,8 @@ With a current Node.js version installed, run:
 
 ```sh
 node tests/tracking.mjs
+node tests/sequence.mjs
+node tests/mosque.mjs
 ```
 
 Checks cover restricted search, global reacquisition, short following words, progressive word positions, repeated phrases, ayah boundaries, and Uthmani display mappings. These checks do not validate real microphone transcription accuracy.

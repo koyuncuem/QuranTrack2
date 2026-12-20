@@ -42,3 +42,7 @@ main:has(.current-word){padding-bottom:max(24px,calc(50svh - 215px))}
   .current .ar{line-height:1.8;margin-bottom:9px}
   .ayah .ayah-label{font-size:11px;letter-spacing:.4px}
 }
+.mode{display:block;text-align:left;margin:12px 0;font-size:13px;color:#e8e6cf}
+.mode select{display:block;width:100%;padding:10px;margin-top:5px;border-radius:9px;border:0;background:#eef5ef;color:#163c36;font-size:16px}
+#signal:not([hidden]){display:flex;align-items:center;gap:12px;margin:12px 0;font-size:13px}
+#level{flex:1;min-width:0;accent-color:#aece95}

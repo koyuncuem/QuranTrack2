@@ -51,3 +51,13 @@ First matching callback at 8.32 seconds. 23 distinct word positions returned, in
 |7|0.0%|0/9|
 
 First matching callback at 0.00 seconds. 0 distinct word positions returned, including 0 first returned after the word ended.
+
+## v5 local mode smoke test
+
+Chromium 138, simulated microphone, actual q8 ONNX inference. Serve cached copies of the model and runtime locally for repeatability. Concatenate EveryAyah Alafasy_128kbps files 112001.mp3 through 112004.mp3 in order, decode to mono 48 kHz WAV. Test again after this FFmpeg filter:
+
+```
+aecho=0.8:0.75:65|143|280|530:0.5|0.35|0.25|0.15,volume=0.10
+```
+
+With 2.8-second updates, both runs displayed 112:1, 112:2, 112:3, 112:4 in order. Some individual words differed, especially near window edges. Timings lagged playback. This small integration check measures verse progression only. It cannot establish word accuracy or performance in a real mosque.

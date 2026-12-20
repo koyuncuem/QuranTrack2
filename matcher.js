@@ -143,3 +143,16 @@ export function createMatcher(surahs) {
     return primary;
   };
 }
+
+// A live audio window can cut through the last word. Keep only a unique
+// exact prefix, never highlight the incomplete word or resolve a tie.
+export function matchWindow(find,text,anchor){
+  const result=find(text,anchor);
+  if(result.reason!=='none')return result;
+  const words=normalize(text).split(' ');
+  if(words.length>=5){
+    const prefix=find(words.slice(0,-1).join(' '),anchor);
+    if(prefix.match?.raw===1 && (!anchor?.end || prefix.match.end>anchor.end))return prefix;
+  }
+  return result;
+}

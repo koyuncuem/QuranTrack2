@@ -1,5 +1,6 @@
+import {listenLocal} from './mosque.js';
 import {verseWindow} from './sequence.js';
-import {createMatcher, mapDisplayWords, normalize} from './matcher.js';
+import {matchWindow, createMatcher, mapDisplayWords, normalize} from './matcher.js';
 const $ = id => document.getElementById(id);
 let data, find, s=1, v=1, anchor=null, running=false, recognition=null;
 let restart=null, stale=null, tail='', matched=false, retries=0, highlight=null, lastProcessed='';
@@ -94,7 +95,7 @@ function process(text, live, selected=null) {
   const normalized=normalize(text);
   if(!selected && live && normalized===lastProcessed) return;
   lastProcessed=normalized;
-  const result=selected ? {match:selected} : find(text,anchor);
+  const result=selected ? {match:selected} : live && localMode() ? matchWindow(find,text,anchor) : find(text,anchor);
   offer(result.choices);
   if(result.match) {
     document.body.classList.remove('waiting');
@@ -125,7 +126,41 @@ function process(text, live, selected=null) {
     $('readingState').textContent=matched?'SON EŞLEŞEN AYET':'AYET ARANIYOR';
   }
 }
+let closeLocal;
+const localMode=()=>$('mode').value==='local';
+function explainMode(){
+  $('notice').textContent=localMode()?'Ses cihazda işlenir. İlk indirme yaklaşık 130 MB. Wi-Fi önerilir.':'Ses tarayıcınızın konuşma hizmetine gönderilebilir.';
+  message('Tilaveti dinlemeye hazır',localMode()?'Mikrofonu açın. İlk eşleşme birkaç saniye sürebilir.':'Arapça konuşma tanıma için mikrofonu açın.');
+}
+$('mode').onchange=explainMode;
+function beginLocal(){
+  $('pill').textContent='Hazırlanıyor';
+  message('Tilavet modeli hazırlanıyor','İlk kullanımda yaklaşık 130 MB indirilir. Mikrofon henüz kapalı.');
+  let quiet=0;
+  closeLocal=listenLocal({
+    progress(mb){$('pill').textContent=mb+' MB';},
+    permission(){message('Model hazır','Mikrofon erişimine izin verin.');},
+    ready(){
+      $('signal').hidden=false; $('orbit').classList.add('active');
+      $('pill').textContent='Dinliyor';
+      message('Tilavet dinleniyor','Birkaç saniyelik ses parçaları cihazda işleniyor.');
+    },
+    level(rms){
+      $('level').value=Math.max(0,1+Math.log10(Math.max(rms,1e-6))/3.5);
+      quiet=rms<.001?quiet+1:0;
+      $('signalText').textContent=quiet>25?'Ses çok düşük':rms>.2?'Ses çok yüksek':quiet?'Ses bekleniyor':'Ses alınıyor';
+    },
+    busy(){$('pill').textContent='İşleniyor';},
+    result(text){
+      $('pill').textContent='Dinliyor';
+      if(!normalize(text)){message('Ses var, kelime bulunamadı','Yeni ses parçası bekleniyor.');return;}
+      process(text,true);
+    },
+    fail(msg){stop();message('Dinleme durdu',msg);}
+  });
+}
 function stop() {
+  closeLocal?.(); closeLocal=null; $('mode').disabled=false; $('signal').hidden=true;
   offer(); running=false; document.body.classList.remove('listening'); clearTimeout(restart); clearTimeout(stale);
   if(recognition) {recognition.onend=null; recognition.abort(); recognition=null;}
   $('listen').textContent='Mikrofonu aç'; $('orbit').classList.remove('active'); $('pill').textContent='Durdu';
@@ -133,6 +168,7 @@ function stop() {
 }
 function begin() {
   if(!running) return;
+  if(localMode()){beginLocal();return;}
   const rec=new Speech(); recognition=rec;
   rec.lang='ar-SA'; rec.continuous=true; rec.interimResults=true; rec.maxAlternatives=1;
   let committed=0;
@@ -173,6 +209,7 @@ function freshTranscript() {
   tail=''; lastProcessed=''; retries=0; clearTimeout(stale); clearHighlight();
   $('transcript').textContent='—';
   if(running) {
+    if(localMode()){closeLocal?.reset();return;}
     clearTimeout(restart);
     if(recognition) {recognition.onend=null;recognition.abort();recognition=null;}
     restart=setTimeout(begin,250);
@@ -180,8 +217,8 @@ function freshTranscript() {
 }
 $('listen').onclick=()=>{
   if(running) {stop();message('Dinleme duraklatıldı','Devam etmek için mikrofonu yeniden açın.');return;}
-  if(!Speech) {message('Tarayıcı desteklemiyor','Canlı dinleme için bu sayfayı Chrome ile açın. Metinle eşleştirme ve okuma kullanılabilir.');return;}
-  offer(); running=true; document.body.classList.add('listening'); tail=''; lastProcessed=''; retries=0;
+  if(!localMode()&&!Speech) {message('Tarayıcı desteklemiyor','Canlı dinleme için bu sayfayı Chrome ile açın. Metinle eşleştirme ve okuma kullanılabilir.');return;}
+  offer(); $('mode').disabled=true; running=true; document.body.classList.add('listening'); tail=''; lastProcessed=''; retries=0;
   $('listen').textContent='Dinlemeyi durdur'; $('pill').textContent='Bağlanıyor'; begin();
 };
 $('resetTrack').onclick=()=>{
@@ -231,7 +268,7 @@ async function load() {
     data=await response.json(); data.forEach(x=>x.name=names[x.id-1]); find=createMatcher(data);
     $('surah').replaceChildren(...data.map(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=`${x.id}. ${x.name}`;return o;}));
     $('surah').disabled=false; $('listen').disabled=false; draw();
-    message('Tilaveti dinlemeye hazır',Speech?'Mikrofonu açın, okunan ayeti birlikte takip edelim.':'Bu tarayıcı canlı dinlemeyi desteklemiyor. Chrome ile açın; burada metinle deneyebilirsiniz.');
+    explainMode();
   } catch {
     message('Metinler yüklenemedi','Bağlantınızı kontrol edin ve tekrar deneyin.');
     $('verses').textContent='Kur’an metni yüklenemedi.'; $('listen').textContent='Yeniden yükle';
