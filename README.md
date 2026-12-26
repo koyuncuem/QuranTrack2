@@ -1,4 +1,4 @@
-# QuranListener v5.1 — Live Quran Tracker
+# QuranListener v5.3 — Live Quran Tracker
 
 A Turkish-language web app that listens to Arabic Quran recitation, finds the matching ayah, and displays the Arabic text alongside the Diyanet Turkish translation.
 
@@ -8,9 +8,9 @@ Open via HTTPS or localhost, select **Cami · Otomatik** and press **Mikrofonu a
 
 The local worker loads Transformers.js 3.7.6 from jsDelivr and [Mustanad’s q8 ONNX conversion](https://huggingface.co/Mustanad/whisper-base-ar-quran-onnx) of Tarteel's Quran Whisper Base model from Hugging Face. Audio stays on the device in this mode. A high-pass filter, limited peak normalization and overlapping windows up to 8.5 seconds preserve context. The recognizer runs every 2.8 seconds during continuous speech or after a pause. A slow device may skip windows. Last-word highlighting indicates the last matched transcript position. Inferences can lag by several seconds, omit words or invent text.
 
-Build a downloadable file with `python3 standalone.py QuranListener-v5.1.html`. It embeds the reader and Quran data. External models and runtime still require internet. Some mobile browsers require HTTPS to access a microphone.
+Build a downloadable file with `python3 standalone.py QuranListener-v5.3.html`. It embeds the reader and Quran data. External models and runtime still require internet. Some mobile browsers require HTTPS to access a microphone.
 
-Auto starts with a spectral filter that attenuates persistent noise and estimates delayed energy. After a miss it changes paths. When the first pass takes less than 1.35 seconds and there is no pending window, it can retry a window of at least three seconds once. Choose a fixed mode for comparison. The level in dBFS reflects microphone signal energy including noise. The test clip captures the 16 kHz input after the 85 Hz high-pass and before window gain and spectral filtering.
+Auto starts with pre-emphasis for bass-heavy input or spectral suppression otherwise. On misses it cycles through clarity, noise suppression, direct audio and weighted prediction error plus filtering. Cami · Ses netleştirme selects the fixed clarity path. After an automatic lock near the end of Al-Fatihah, two consecutive advancing matches in another surah can move the tracker there. The worker predicts delayed energy from 16 frames starting 48 ms in the past, using three iterations. Select Cami · Yankı azaltma to test this path directly on windows of at least three seconds. When the first pass takes less than 1.35 seconds and there is no pending window, it can retry a window of at least three seconds once. Choose a fixed mode for comparison. The level in dBFS reflects microphone signal energy including noise. The test clip captures the 16 kHz input after the 85 Hz high-pass and before window gain and spectral filtering.
 
 ## Features
 

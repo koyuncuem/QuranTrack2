@@ -1,4 +1,3 @@
-import {enhance} from './enhance.js';
 // 100 ms blocks, short overlapping windows and early flush on a pause.
 export function segment(report,emit){
   let blocks=[],quiet=0,active=0,since=0,peak=0;
@@ -29,7 +28,8 @@ export function segment(report,emit){
 }
 
 export function listenLocal(ui,mode='local'){
-  let filtered=mode!=='raw',started,original=null,retry=false;
+  let paths=['clarity','filtered','raw','echo'],first=true;
+  let path=mode==='local'?paths[0]:mode,started,original=null,retry=false;
   function report(rms,clip,block){
     ui.level(rms,clip);
     ui.sampleBlock(block);
@@ -51,27 +51,31 @@ export function listenLocal(ui,mode='local'){
   function send(audio,second=false){
     if(closed)return;
     if(busy){pending=audio;return;}
+    if(first&&mode==='local'){
+      first=false;
+      let diff=0,energy=0;
+      for(let j=1;j<audio.length;j++){
+        diff+=(audio[j]-audio[j-1])**2;
+        energy+=audio[j]**2;
+      }
+      if(diff>.32**2*energy)paths=['filtered','raw','clarity','echo'];
+      path=paths[0];
+    }
     busy=true;
     started=performance.now();
     retry=second;
     original=mode==='local'&&!retry?audio.slice():null;
-    if(filtered){
-      audio=enhance(audio);
-      let max=.05;
-      for(const v of audio)max=Math.max(max,Math.abs(v));
-      for(let i=0;i<audio.length;i++)audio[i]*=.85/max;
-    }
     ui.busy();
     clearTimeout(timer);
     timer=setTimeout(()=>fail('Cihaz modeli zamanında çalıştıramadı. Tarayıcı modunu deneyin.'),60000);
-    worker.postMessage({audio},[audio.buffer]);
+    worker.postMessage({audio,path},[audio.buffer]);
   }
   async function start(){
     ctx=new AudioContext({sampleRate:16000});
     await ctx.resume();
     if(closed)return;
     if(ctx.sampleRate!==16000) throw Error('AudioWorklet');
-    worker=new Worker(new URL('./tilavet-worker.js',import.meta.url));
+    worker=new Worker(new URL('./tilavet-worker.js?v=53',import.meta.url));
     const loadError='Model yüklenemedi. İnternet bağlantısını ve cihaz belleğini kontrol edin veya tarayıcı modunu seçin.';
     worker.onerror=()=>fail(ready?'Tilavet modeli durdu. Yeniden deneyin.':loadError);
     const watch=()=>{
@@ -128,9 +132,9 @@ export function listenLocal(ui,mode='local'){
       busy=false;
       if(!discard){
         const ms=performance.now()-started;
-        const hit=ui.result(data.text,filtered,ms);
+        const hit=ui.result(data.text,data.path,ms);
         if(mode==='local'&&!hit){
-          filtered=!filtered;
+          path=paths[(paths.indexOf(path)+1)%paths.length];
           // A fast device can retry the same window. On slower devices,
           // alternate on the latest available audio instead of backing up.
           if(!retry&&!pending&&ms<1350&&original?.length>=48000){
@@ -148,7 +152,7 @@ export function listenLocal(ui,mode='local'){
   start().catch(()=>fail('Bu cihazda ses işleme başlatılamadı. Tarayıcı modunu deneyin.'));
   close.reset=()=>{
     discard=busy;
-    original=null;filtered=mode!=='raw';
+    original=null;path=mode==='local'?paths[0]:mode;
     pending=null;
     feed=segment(report,send);
   };

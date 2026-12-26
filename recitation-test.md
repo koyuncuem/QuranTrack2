@@ -73,3 +73,28 @@ Direct, independent 8.5 s windows at 3, 14 and 24 seconds in chapter recordings 
 | Al-Fatihah | 1.45 | 0.16 and 0.25 | 0/9 | 0/9 | 0/9 |
 
 These fixed paths isolate the filter and matcher. The automatic mode changes paths on misses. These are small synthetic tests of chapter acquisition, not measurements of live tracking latency, word accuracy or performance in an actual mosque. Al-Mulk was used during development. A separate live simulated microphone test checked automatic switching, stopping capture, playback duration and deletion of the 20-second sample.
+
+## v5.2 test build
+
+YouTube metadata searches identified candidate phone uploads (Sj3Fdyb76uA, eoXYmb2hnA4, qyi_n8MZhPk). Audio was inaccessible. No phone recordings were used in these scores.
+
+Repeat the synthetic v5.1 fixed-window tests with the new echo path. Source chapter retrieved on 8/9 Al-Mulk and 3/9 Ya-Sin windows. In the very heavy Al-Fatihah simulation the reference WPE implementation plus filtering returned 0/9. These results compare fixed paths, not automatic mode. No new model was trained.
+
+Run node tests/field.mjs to compare text recovery against the previous matcher with a deterministic letter substitution in eligible ayah endings. Of 5263 windows, 3965 found the target before recovery and 4269 after. No additional incorrect locks in this sample or the mixed-word controls. This measures text matching only. Run node tests/echo.mjs to check a single delayed copy of a synthetic noise burst.
+
+## v5.3 phone recording evaluation
+
+The [original post](https://www.islamicboard.com/threads/imaams-of-the-haramain-part-xii-ramadhan-1433-ah.134313506/page-3) identifies three Masjid al-Haram recordings from Ramadan 1433. The device labels are from that post. No audio is bundled here.
+
+| Source | v5.1 direct | v5.2 direct | v5.3 direct | v5.3 clarity |
+| --- | ---: | ---: | ---: | ---: |
+| [Samsung, Al-Anbiya](https://archive.org/download/ShaikhShuraim1433/021-Al-Anbiya_1433.mp3) | 0 | 1 | 7 | 10 |
+| [Nokia, first ten rakats](https://archive.org/download/ShaikhShuraim1433/3AugShuraim.mp3) | 0 | 0 | 1 | 3 |
+| [Samsung, last ten rakats](https://archive.org/download/MasjidAl-haraamRecordings/16thNightLast10Rakat.mp3) | 2 | 3 | 4 | 5 |
+| Later segment of the last recording, starting at 130 s | 0 | 1 | 1 | 1 |
+
+Each row uses 12 independent searches of 8.5 seconds starting every 10 seconds, from 0 through 110 s relative to the segment. Each search starts without a location. Decode mono 16 kHz, apply second-order 85 Hz high-pass, optionally apply the two-stage clarity filter, peak normalize to 0.85 with gain capped at 18, then run browser q8 inference (64 generated tokens). Direct transcripts were reused across matcher versions. Counts reflect windows where the returned position was in a verse consistent with the recited passage. The reference is estimated using a separate Quran CTC model, verse order and source labels. No human word timestamps were available. Some windows cover multiple verses, pauses or non-recitation prayer. The final four later windows mostly cover prayer transitions. Later data was used for checking, not filter selection.
+
+The first two recordings share part of the same recitation at an offset of approximately 58 s (energy envelope correlation). Counts are descriptive. They do not estimate accuracy on new mosques, default mode performance, word error rate or timing. In particular, the later segment is weak. The clarity filter can amplify noise. No acoustic weights changed.
+
+Run node tests/field.mjs for matching and transition checks, and node tests/echo.mjs for signal processing. A 375-pixel Chromium simulated microphone replay of the first source also tested automatic mode with the actual model.

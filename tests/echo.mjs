@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import {dereverb} from '../enhance.js';
+const silence=new Float32Array(48000);
+assert.ok(dereverb(silence).every(v=>v===0));
+assert.equal(dereverb(silence.subarray(0,1900)).length,1900);
+let seed=78;
+const source=Float32Array.from({length:80000},()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/2**32-.5)*.6);
+const lag=1536;
+const echo=source.map((v,i)=>v+.7*(source[i-lag]||0));
+const original=echo.slice();
+const output=dereverb(echo);
+assert.deepEqual(echo,original);
+assert.ok(output.every(Number.isFinite));
+function energy(a){return a.reduce((s,v,i)=>s+(source[i]-v)**2,0)}
+console.log('Synthetic single echo error energy ratio',energy(output)/energy(echo));
+assert.ok(energy(output)<energy(echo)*.8);
+import {clarity} from '../enhance.js';
+const emph=clarity(source);
+assert.ok(emph.every(Number.isFinite));
+assert.equal(emph.length,source.length);
+assert.ok(clarity(silence).every(v=>v===0));

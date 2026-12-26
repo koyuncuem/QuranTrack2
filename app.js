@@ -1,7 +1,7 @@
 import {wave,meter} from './signal.js';
-import {listenLocal} from './mosque.js?v=51';
+import {listenLocal} from './mosque.js?v=53';
 import {verseWindow} from './sequence.js';
-import {matchWindow, createMatcher, mapDisplayWords, normalize} from './matcher.js?v=51';
+import {prayerMatcher,createMatcher, mapDisplayWords, normalize} from './matcher.js?v=53';
 const $ = id => document.getElementById(id);
 let data, find, s=1, v=1, anchor=null, running=false, recognition=null;
 let restart=null, stale=null, tail='', matched=false, retries=0, highlight=null, lastProcessed='';
@@ -180,6 +180,7 @@ function beginLocal(){
   $('pill').textContent='Hazırlanıyor';
   message('Tilavet modeli hazırlanıyor','İlk kullanımda yaklaşık 130 MB indirilir. Mikrofon henüz kapalı.');
   const readMeter=meter();
+  const evaluatePrayer=prayerMatcher(find);
   let misses=0,rounds=0;
   $('quality').textContent='';
   $('transcript').textContent='—';
@@ -200,13 +201,13 @@ function beginLocal(){
       $('signalText').textContent=label+' · '+db+' dBFS';
     },
     busy(){$('pill').textContent='İşleniyor';},
-    result(text,filtered,ms){
+    result(text,path,ms){
       $('pill').textContent='Dinliyor';
       const norm=normalize(text);
-      const result=norm?matchWindow(find,text,anchor):{reason:'short'};
+      const result=evaluatePrayer(text,anchor);
       const hit=Boolean(result.match||result.choices?.length);
       misses=hit?0:misses+1;
-      $('quality').textContent='Deneme '+(++rounds)+' · '+(filtered?'Filtreli':'Doğrudan')+' · '+(ms/1000).toFixed(1)+' sn · '+(result.match?'Ayet bulundu':result.choices?.length?'Birden çok ayet':norm?'Eşleşmedi':'Kelime yok');
+      $('quality').textContent='Deneme '+(++rounds)+' · '+({clarity:'Netleştirme',echo:'Yankı azaltma',filtered:'Filtreli',raw:'Doğrudan'}[path])+' · '+(ms/1000).toFixed(1)+' sn · '+(result.match?'Ayet bulundu':result.choices?.length?'Birden çok ayet':norm?'Eşleşmedi':'Kelime yok');
       if(norm)process(text,true,null,result);
       else {$('transcript').textContent='—';lastProcessed='';offer();message('Ses var, kelime bulunamadı','Yeni ses parçası bekleniyor.');}
       if(misses>=3)message('Ses var, ayet doğrulanamadı','Ses çubuğu yalnızca seviyeyi gösterir. 20 saniyelik ses testiyle mikrofonun ne aldığını dinleyebilirsiniz.');

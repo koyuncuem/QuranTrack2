@@ -40,6 +40,142 @@ export function createMatcher(surahs) {
     });
     ranges.set(a.id, {start, end:words.length-1});
   }
+  // The ASR can miss a single consonant, split a clitic or truncate the
+  // window. Only exact words can vote for a location or be highlighted.
+  function recover(tokens,anchor){
+    const ts=tokens.slice(-14);
+    if(ts.length<3||ts.join('').length>175)return;
+    const locked=typeof anchor==='number'?anchor:anchor?.id;
+    const cursor=anchor?.end;
+    const candidates=new Map();
+    for(let i=0;i<ts.length;i++){
+      const postings=index.get(ts[i]);
+      if(!postings||ts[i].length<3||postings.length>400)continue;
+      for(const p of postings){
+        if(locked&&(refs[p].id<locked-2||refs[p].id>locked+5))continue;
+        for(let j=i+1;j<ts.length;j++){
+          if(ts[j].length<2)continue;
+          for(let k=Math.max(p+1,p+j-i-1);k<=Math.min(words.length-1,p+j-i+1);k++){
+            if(words[k]!==ts[j]||refs[p].surah!==refs[k].surah)continue;
+            if(locked&&(refs[k].id<locked||refs[k].id>locked+5))continue;
+            if(Number.isInteger(cursor)&&k<=cursor)continue;
+            if(ts[i]===ts[j]||ts[i].length+ts[j].length<7)continue;
+            for(let left=0;left<=Math.min(i,2,p);left++)for(let right=0;right<=Math.min(2,ts.length-j-1,words.length-1-k);right++){
+              if(i-left+ts.length-1-j-right>2)continue;
+              const a=ts.slice(i-left,j+right+1).join('');
+              if(a.length<13)continue;
+              const b=words.slice(p-left,k+right+1).join('');
+              const budget=Math.min(3,Math.floor(Math.min(a.length,b.length)*.16));
+              if(Math.abs(a.length-b.length)>budget)continue;
+              const edits=letterErrors(a,b,budget);
+              if(edits>budget)continue;
+              const exact=[refs[p]];
+              if(k-p===j-i)for(let n=i+1;n<j;n++)if(ts[n]===words[p+n-i])exact.push(refs[p+n-i]);
+              exact.push(refs[k]);
+              const score=a.length-3*edits+exact.length;
+              if(candidates.get(k)?.score>=score)continue;
+              candidates.set(k,{...refs[k],end:k,score,raw:1-edits/a.length,matchedWords:exact});
+            }
+          }
+        }
+      }
+    }
+    const ranked=[...candidates.values()].sort((x,y)=>y.score-x.score||y.end-x.end);
+    const best=ranked[0];
+    if(!best||best.score<10)return;
+    if(ranked.some(m=>m.score>=best.score-2&&m.id!==best.id))return;
+    return best;
+  }
+  // Look for a distinctive phrase inside a longer, corrupted transcript.
+  // Compare competing occurrences including the ones outside the current
+  // chapter before selecting a global position.
+  const compact=words.join('');
+  const starts=new Uint32Array(words.length+1);
+  for(let p=0;p<words.length;p++)starts[p+1]=starts[p]+words[p].length;
+  // Fixed-size buckets avoid scanning the entire text on every partial.
+  // Check the actual substring at every candidate, including collisions.
+  const seedSize=7,heads=new Int32Array(1<<18).fill(-1),links=new Int32Array(compact.length);
+  function bucket(s,p){
+    let value=0;
+    for(let j=0;j<seedSize;j++)value=(value*43+s.charCodeAt(p+j))&(heads.length-1);
+    return value;
+  }
+  for(let p=compact.length-seedSize;p>=0;p--){
+    const key=bucket(compact,p);
+    links[p]=heads[key];heads[key]=p;
+  }
+  function locate(offset){
+    let a=0,b=words.length;
+    while(a+1<b){
+      const mid=(a+b)>>1;
+      if(starts[mid]<=offset)a=mid;else b=mid;
+    }
+    return a;
+  }
+  function phrase(tokens,anchor){
+    const recent=tokens.slice(-16),input=recent.join('');
+    if(input.length<13||input.length>130)return;
+    const lock=typeof anchor==='number'?anchor:anchor?.id;
+    const lower=lock?starts[Math.max(0,ranges.get(lock).start-16)]:0;
+    const upper=lock?starts[ranges.get(Math.min(6236,lock+5)).end+1]:compact.length;
+    const hits=new Map();
+    // Each seed is expanded in both directions. Allow up to three letter
+    // edits on either side, scoring exact contiguous text most highly.
+    function extend(a,b,step){
+      let best=0,length=0,edits=0;
+      const valid=(x,y)=>x>=0&&x<input.length&&y>=lower&&y<upper;
+      const row=new Int16Array(7),prev=new Int16Array(7);
+      for(let j=0;j<7;j++)prev[j]=Math.abs(j-3);
+      for(let n=1;n<=input.length&&valid(a+step*(n-1),b);n++){
+        row.fill(20);
+        let min=20;
+        for(let j=0;j<7;j++){
+          const m=n+j-3;
+          if(m<0||m>0&&!valid(a,b+step*(m-1)))continue;
+          const cost=m===0?n:Math.min(prev[j]+(input[a+step*(n-1)]===compact[b+step*(m-1)]?0:1),
+            j>0?row[j-1]+1:20,j<6?prev[j+1]+1:20);
+          row[j]=cost;min=Math.min(min,cost);
+          const score=Math.min(n,m)-3*cost;
+          if(cost<=3&&score>best){best=score;length=m;edits=cost;}
+        }
+        if(min>3)break;
+        prev.set(row);
+      }
+      return {best,length,edits};
+    }
+
+    for(let i=0;i<=input.length-seedSize;i++){
+      const seed=input.slice(i,i+seedSize);
+      let count=0;
+      for(let p=heads[bucket(input,i)];p>=0&&p+seedSize<=upper;p=links[p]){
+        if(p<lower||!compact.startsWith(seed,p))continue;
+        if(++count>100)break;
+        const l=extend(i-1,p-1,-1),r=extend(i+seedSize,p+seedSize,1);
+        const score=seedSize+l.best+r.best;
+        if(score<13)continue;
+        const start=p-l.length,stop=p+seedSize+r.length;
+        let first=locate(start),last=locate(stop-1);
+        if(starts[first]<start)first++;
+        if(starts[last+1]>stop)last--;
+        if(last-first<2||refs[first].surah!==refs[last].surah)continue;
+        const matchedWords=[];
+        let at=0,end=-1;
+        for(let w=first;w<=last;w++){
+          const j=recent.indexOf(words[w],at);
+          if(j===-1)continue;
+          matchedWords.push(refs[w]);at=j+1;end=w;
+        }
+        if(end<0||lock&&refs[end].id<lock||Number.isInteger(anchor?.end)&&end<=anchor.end)continue;
+        if(hits.get(end)?.score>=score)continue;
+        hits.set(end,{...refs[end],score,end,raw:1-(l.edits+r.edits)/(stop-start),matchedWords});
+      }
+    }
+    const ranked=[...hits.values()].sort((a,b)=>b.score-a.score||b.end-a.end);
+    const best=ranked[0];
+    if(!best||best.matchedWords.length<3)return;
+    if(ranked.some(m=>m.score>=best.score-2&&(m.id!==best.id||Math.abs(m.end-best.end)>2)))return;
+    return best;
+  }
   function search(text, anchor = null) {
     const ts = normalize(text).split(' ').filter(Boolean).slice(-14);
     const lockedId = typeof anchor === 'number' ? anchor : anchor?.id;
@@ -126,7 +262,7 @@ export function createMatcher(surahs) {
     if(ranked[1] && ranked[0].score-ranked[1].score<.025) return {reason:'ambiguous',scope,choices:ranked.filter(m=>m.raw===1 && ranked[0].score-m.score<.025)};
     return {match:ranked[0],scope};
   };
-  return (text, anchor=null) => {
+  const find=(text, anchor=null) => {
     // Speech services sometimes separate conjunctions from their word.
     const normalized=normalize(text).replace(/(^| )(و|ف) +(?=[ا-ي])/g,'$1$2');
     const tokens=normalized.split(' ').slice(-14);
@@ -142,6 +278,8 @@ export function createMatcher(surahs) {
     }
     return primary;
   };
+  find.recover=(ts,anchor)=>recover(ts,anchor)||phrase(ts,anchor);
+  return find;
 }
 
 // A live audio window can cut through the last word. Keep only a unique
@@ -168,5 +306,46 @@ export function matchWindow(find,text,anchor){
     hits.sort((a,b)=>b.end-a.end||b.matchedWords.length-a.matchedWords.length);
     return {match:hits[0],scope:result.scope};
   }
-  return result;
+  const recovered=!hits.length&&find.recover?.(words,anchor);
+  return recovered?{match:recovered,scope:result.scope}:result;
+}
+
+function letterErrors(a,b,limit){
+  const row=Array.from({length:b.length+1},(_,i)=>i);
+  for(let i=1;i<=a.length;i++){
+    let diagonal=row[0],best=i;
+    row[0]=i;
+    for(let j=1;j<=b.length;j++){
+      const old=row[j];
+      row[j]=Math.min(old+1,row[j-1]+1,diagonal+(a[i-1]===b[j-1]?0:1));
+      diagonal=old;
+      best=Math.min(best,row[j]);
+    }
+    if(best>limit)return best;
+  }
+  return row[b.length];
+}
+
+// In prayer Al-Fatihah may be followed by a passage anywhere in the Quran.
+// Require two distinct, advancing positions in the same new chapter.
+export function prayerMatcher(find){
+  let candidate=null,previous=null;
+  return (text,anchor)=>{
+    if(previous!==anchor)candidate=null;
+    previous=anchor;
+    const local=matchWindow(find,text,anchor);
+    if(local.match||local.choices?.length||anchor?.surah!==1||anchor.ayah<5){
+      candidate=null;
+      return local;
+    }
+    const next=matchWindow(find,text,null).match;
+    const before=candidate;
+    candidate=null;
+    if(!next||next.surah===1||next.matchedWords.length<3)return local;
+    if(before?.surah===next.surah&&next.end>before.end&&next.end-before.end<=36){
+      return {match:next,scope:'all'};
+    }
+    candidate=next;
+    return local;
+  };
 }

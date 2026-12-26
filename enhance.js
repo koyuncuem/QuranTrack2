@@ -56,3 +56,109 @@ export function enhance(audio){
   }
   return out;
 }
+
+// Single-channel weighted prediction error. Delayed STFT frames approximate
+// the late reverberant tail. Keep the first 48 ms out of the predictor.
+function predictTail(r,i,x,y,floor){
+  const n=r.length,k=16,d=3,offset=k+d-1;
+
+  const stride=k+1,A=new Float64Array(stride*k),B=A.slice();
+  const w=new Float64Array(n);
+  {
+    for(let t=0;t<n;t++){
+      w[t]=r[t]*r[t]+i[t]*i[t];
+
+    }
+
+    for(let t=0;t<n;t++)w[t]=1/Math.max(floor,w[t]);
+    A.fill(0);B.fill(0);
+    // Upper triangle and right-hand side of the complex normal equations.
+    for(let a=0;a<k;a++){
+      for(let b=a;b<=k;b++){
+        const shift=b===k?offset:b;
+        let re=0,im=0;
+        for(let t=0;t<n;t++){
+          const ar=x[t+a],ai=y[t+a],br=x[t+shift],bi=y[t+shift];
+          re+=w[t]*(ar*br+ai*bi);
+          im+=w[t]*(ar*bi-ai*br);
+        }
+        A[a*stride+b]=re;B[a*stride+b]=im;
+      }
+      A[a*stride+a]+=.0005;
+    }
+    // Hermitian positive definite after diagonal loading.
+    for(let a=0;a<k;a++){
+      const row=a*stride,pivot=A[row+a];
+      if(!(pivot>0))return;
+      for(let j=a+1;j<=k;j++){A[row+j]/=pivot;B[row+j]/=pivot;}
+      for(let b=a+1;b<k;b++){
+        const re=A[row+b]*pivot,im=-B[row+b]*pivot;
+        for(let j=b;j<=k;j++){
+          A[b*stride+j]-=re*A[row+j]-im*B[row+j];
+          B[b*stride+j]-=im*A[row+j]+re*B[row+j];
+        }
+      }
+    }
+    for(let a=k-1;a>=0;a--){
+      const h=a*stride+k;
+      for(let b=a+1;b<k;b++){
+        const u=a*stride+b,v=b*stride+k;
+        A[h]-=A[u]*A[v]-B[u]*B[v];B[h]-=B[u]*A[v]+A[u]*B[v];
+      }
+    }
+    for(let t=0;t<n;t++){
+      let re=x[t+offset],im=y[t+offset];
+      for(let j=0;j<k;j++){
+        const h=j*stride+k;
+        re-=A[h]*x[t+j]-B[h]*y[t+j];im-=A[h]*y[t+j]+B[h]*x[t+j];
+      }
+      r[t]=re;i[t]=im;
+    }
+  }
+}
+export function dereverb(audio){
+  if(audio.length<48000)return audio;
+  const n=Math.ceil(audio.length/H)+1;
+  const R=Array.from({length:H+1},()=>new Float64Array(n)),I=R.map(a=>a.slice());
+  const r=new Float64Array(N),i=r.slice(),out=new Float32Array(audio.length);
+  for(let t=0;t<n;t++){
+    for(let j=0;j<N;j++)r[j]=(audio[(t-1)*H+j]||0)*Math.sin(Math.PI*j/N);
+    i.fill(0);fft(r,i,-1);
+    for(let f=0;f<=H;f++){R[f][t]=r[f];I[f][t]=i[f];}
+  }
+  function delayed(row){
+    const copy=new Float64Array(n+18);
+    copy.set(row,18);return copy;
+  }
+  const X=R.map(delayed),Y=I.map(delayed);
+  for(let pass=0;pass<3;pass++){
+    let peak=0;
+    for(let f=0;f<=H;f++)for(let t=0;t<n;t++)peak=Math.max(peak,R[f][t]**2+I[f][t]**2);
+    if(peak<1e-14)return audio;
+    for(let f=0;f<=H;f++)predictTail(R[f],I[f],X[f],Y[f],.0005*peak+1.06242e-7);
+  }
+  for(let t=0;t<n;t++){
+    for(let j=0;j<N;j++){
+      const f=Math.min(j,N-j);
+      r[j]=R[f][t];i[j]=(j>H?-1:1)*I[f][t];
+    }
+    fft(r,i,1);
+    for(let j=0;j<N;j++){
+      const p=(t-1)*H+j;
+      if(p>=0&&p<out.length)out[p]+=r[j]*Math.sin(Math.PI*j/N)/N;
+    }
+  }
+  return out;
+}
+
+// Two short pre-emphasis stages counter bass-heavy phone and PA audio.
+export function clarity(x){
+  const y=new Float32Array(x.length);
+  let last=x[0],prev=0;
+  for(let i=0;i<x.length;i++){
+    const t=x[i]-.98*last;
+    y[i]=t-.66*prev;
+    prev=t;last=x[i];
+  }
+  return y;
+}
