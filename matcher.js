@@ -150,9 +150,23 @@ export function matchWindow(find,text,anchor){
   const result=find(text,anchor);
   if(result.reason!=='none')return result;
   const words=normalize(text).split(' ');
-  if(words.length>=5){
-    const prefix=find(words.slice(0,-1).join(' '),anchor);
-    if(prefix.match?.raw===1 && (!anchor?.end || prefix.match.end>anchor.end))return prefix;
+  // Boundaries may be partial. Only trim a small number of edge
+  // tokens, retain at least three exact words, and reject conflicting loci.
+  const hits=[];
+  for(let left=0;left<=2;left++)for(let right=0;right<=2;right++){
+    if(!left&&!right || left+right>3)continue;
+    const span=words.slice(left,words.length-right);
+    if(span.length<3||(span.length===3&&span.join('').length<12))continue;
+    const candidate=find(span.join(' '),anchor);
+    if(candidate.reason==='ambiguous'&&candidate.choices?.length)continue;
+    const m=candidate.match;
+    if(!m||m.raw!==1||m.matchedWords.length!==span.length)continue;
+    if(Number.isInteger(anchor?.end)&&m.end<=anchor.end)continue;
+    hits.push({...m,offset:m.end+right});
+  }
+  if(hits.length&&hits.every(m=>m.offset===hits[0].offset)){
+    hits.sort((a,b)=>b.end-a.end||b.matchedWords.length-a.matchedWords.length);
+    return {match:hits[0],scope:result.scope};
   }
   return result;
 }

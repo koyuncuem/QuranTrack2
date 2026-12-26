@@ -25,3 +25,26 @@ const find=createMatcher(JSON.parse(fs.readFileSync(new URL('../quran.json',impo
 assert.equal(matchWindow(find,'قل هو الله احد الل',null).match?.id,6222);
 assert.equal(matchWindow(find,'فباي الاء ربكما تكذبان الل',null).match,undefined);
 console.log('Silence, pause, gain, bounded windows and incomplete words passed');
+
+import {wave,meter} from '../signal.js';
+import {enhance} from '../enhance.js';
+const silence=new Float32Array(45000);
+assert.ok(enhance(silence).every(x=>x===0));
+const tone=Float32Array.from(silence,(_,i)=>Math.sin(i*2*Math.PI*115/16000));
+const reduced=enhance(tone);
+assert.equal(reduced.length,tone.length);
+assert.ok(reduced.every(Number.isFinite));
+assert.ok(reduced.reduce((s,x)=>s+x*x,0)<tone.length*.01);
+const view=new DataView(await wave(Float32Array.of(-2,0,.5,2)).arrayBuffer());
+assert.equal(view.getUint32(24,true),16000);
+assert.equal(view.getInt16(44,true),-32767);
+assert.equal(view.getInt16(50,true),32767);
+assert.equal(view.getUint32(40,true),8);
+const read=meter();
+assert.equal(read(.1,false).db,-20);
+assert.equal(read(1,true).label,'Aşırı yük');
+assert.equal(matchWindow(find,'الذي خلق الموت والحياق',null).match?.surah,67);
+assert.equal(matchWindow(find,'اي اي بسم الله اي',null).match,undefined);
+assert.equal(matchWindow(find,'هذا كلام عادي من الميكروفون',null).match,undefined);
+assert.equal(matchWindow(find,'قل هو الله احد سلام',{id:2}).match,undefined);
+console.log('Signal, WAV, trimmed windows and scope passed');

@@ -1,6 +1,7 @@
-import {listenLocal} from './mosque.js';
+import {wave,meter} from './signal.js';
+import {listenLocal} from './mosque.js?v=51';
 import {verseWindow} from './sequence.js';
-import {matchWindow, createMatcher, mapDisplayWords, normalize} from './matcher.js';
+import {matchWindow, createMatcher, mapDisplayWords, normalize} from './matcher.js?v=51';
 const $ = id => document.getElementById(id);
 let data, find, s=1, v=1, anchor=null, running=false, recognition=null;
 let restart=null, stale=null, tail='', matched=false, retries=0, highlight=null, lastProcessed='';
@@ -90,12 +91,12 @@ $('candidate').onchange=()=>{
   freshTranscript();
   process('',running,selected);
 };
-function process(text, live, selected=null) {
+function process(text, live, selected=null, evaluated=null) {
   $('transcript').textContent=text||'—';
   const normalized=normalize(text);
-  if(!selected && live && normalized===lastProcessed) return;
+  if(!selected && live && !evaluated && normalized===lastProcessed) return;
   lastProcessed=normalized;
-  const result=selected ? {match:selected} : live && localMode() ? matchWindow(find,text,anchor) : find(text,anchor);
+  const result=selected ? {match:selected} : evaluated??find(text,anchor);
   offer(result.choices);
   if(result.match) {
     document.body.classList.remove('waiting');
@@ -127,7 +128,49 @@ function process(text, live, selected=null) {
   }
 }
 let closeLocal;
-const localMode=()=>$('mode').value==='local';
+const localMode=()=>$('mode').value!=='browser';
+let recording=null,clipURL=null;
+function cancelSample(){
+  recording=null;
+  $('sample').textContent='Örnek al';
+}
+function eraseSample(){
+  cancelSample();
+  $('player').pause();
+  $('player').removeAttribute('src');
+  $('player').load();
+  $('saveClip').removeAttribute('href');
+  if(clipURL)URL.revokeObjectURL(clipURL);
+  clipURL=null;
+  $('clip').hidden=true;
+  $('diagnostics').hidden=!running||!localMode();
+}
+$('erase').onclick=eraseSample;
+$('sample').onclick=()=>{
+  if(recording){cancelSample();return;}
+  if(!running||!localMode())return;
+  eraseSample();
+  recording=[];
+  $('sample').textContent='İptal · 20 sn';
+};
+function sampleBlock(block){
+  if(!recording)return;
+  recording.push(block);
+  if(recording.length%10===0)$('sample').textContent='İptal · '+(20-recording.length/10)+' sn';
+  if(recording.length===200){
+    const pcm=new Float32Array(320000);
+    recording.forEach((b,i)=>pcm.set(b,1600*i));
+    clipURL=URL.createObjectURL(wave(pcm));
+    $('player').src=clipURL;
+    $('saveClip').href=clipURL;
+    $('clip').hidden=false;
+    cancelSample();
+    stop();
+    message('Ses örneği hazır','Mikrofon kapandı. Örneği dinleyebilir, indirebilir veya silebilirsiniz.');
+  }
+}
+window.addEventListener('pagehide',eraseSample);
+
 function explainMode(){
   $('notice').textContent=localMode()?'Ses cihazda işlenir. İlk indirme yaklaşık 130 MB. Wi-Fi önerilir.':'Ses tarayıcınızın konuşma hizmetine gönderilebilir.';
   message('Tilaveti dinlemeye hazır',localMode()?'Mikrofonu açın. İlk eşleşme birkaç saniye sürebilir.':'Arapça konuşma tanıma için mikrofonu açın.');
@@ -136,30 +179,46 @@ $('mode').onchange=explainMode;
 function beginLocal(){
   $('pill').textContent='Hazırlanıyor';
   message('Tilavet modeli hazırlanıyor','İlk kullanımda yaklaşık 130 MB indirilir. Mikrofon henüz kapalı.');
-  let quiet=0;
+  const readMeter=meter();
+  let misses=0,rounds=0;
+  $('quality').textContent='';
+  $('transcript').textContent='—';
   closeLocal=listenLocal({
     progress(mb){$('pill').textContent=mb+' MB';},
     permission(){message('Model hazır','Mikrofon erişimine izin verin.');},
     ready(){
+      $('sample').disabled=false;
+      $('diagnostics').hidden=false;
       $('signal').hidden=false; $('orbit').classList.add('active');
       $('pill').textContent='Dinliyor';
       message('Tilavet dinleniyor','Birkaç saniyelik ses parçaları cihazda işleniyor.');
     },
-    level(rms){
-      $('level').value=Math.max(0,1+Math.log10(Math.max(rms,1e-6))/3.5);
-      quiet=rms<.001?quiet+1:0;
-      $('signalText').textContent=quiet>25?'Ses çok düşük':rms>.2?'Ses çok yüksek':quiet?'Ses bekleniyor':'Ses alınıyor';
+    sampleBlock,
+    level(rms,clip){
+      const {label,db}=readMeter(rms,clip);
+      $('level').value=Math.max(0,1+db/70);
+      $('signalText').textContent=label+' · '+db+' dBFS';
     },
     busy(){$('pill').textContent='İşleniyor';},
-    result(text){
+    result(text,filtered,ms){
       $('pill').textContent='Dinliyor';
-      if(!normalize(text)){message('Ses var, kelime bulunamadı','Yeni ses parçası bekleniyor.');return;}
-      process(text,true);
+      const norm=normalize(text);
+      const result=norm?matchWindow(find,text,anchor):{reason:'short'};
+      const hit=Boolean(result.match||result.choices?.length);
+      misses=hit?0:misses+1;
+      $('quality').textContent='Deneme '+(++rounds)+' · '+(filtered?'Filtreli':'Doğrudan')+' · '+(ms/1000).toFixed(1)+' sn · '+(result.match?'Ayet bulundu':result.choices?.length?'Birden çok ayet':norm?'Eşleşmedi':'Kelime yok');
+      if(norm)process(text,true,null,result);
+      else {$('transcript').textContent='—';lastProcessed='';offer();message('Ses var, kelime bulunamadı','Yeni ses parçası bekleniyor.');}
+      if(misses>=3)message('Ses var, ayet doğrulanamadı','Ses çubuğu yalnızca seviyeyi gösterir. 20 saniyelik ses testiyle mikrofonun ne aldığını dinleyebilirsiniz.');
+      return hit;
     },
     fail(msg){stop();message('Dinleme durdu',msg);}
-  });
+  },$('mode').value);
 }
 function stop() {
+  cancelSample();
+  $('sample').disabled=true;
+  $('diagnostics').hidden=!clipURL;
   closeLocal?.(); closeLocal=null; $('mode').disabled=false; $('signal').hidden=true;
   offer(); running=false; document.body.classList.remove('listening'); clearTimeout(restart); clearTimeout(stale);
   if(recognition) {recognition.onend=null; recognition.abort(); recognition=null;}

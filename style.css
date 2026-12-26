@@ -46,3 +46,10 @@ main:has(.current-word){padding-bottom:max(24px,calc(50svh - 215px))}
 .mode select{display:block;width:100%;padding:10px;margin-top:5px;border-radius:9px;border:0;background:#eef5ef;color:#163c36;font-size:16px}
 #signal:not([hidden]){display:flex;align-items:center;gap:12px;margin:12px 0;font-size:13px}
 #level{flex:1;min-width:0;accent-color:#aece95}
+#diagnostics{font-size:14px;text-align:left;line-height:1.45;color:#f4f2de}
+#diagnostics summary{cursor:pointer;padding:6px 0}
+#quality{font-variant-numeric:tabular-nums}
+#clip audio{display:block;width:100%;margin:12px 0}
+#clip a,#erase{color:white;text-decoration:underline}
+#erase{background:transparent;border:none;padding:8px}
+#signalText{font-size:12px}#level{width:70px}

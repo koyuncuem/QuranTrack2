@@ -1,13 +1,14 @@
+import {enhance} from './enhance.js';
 // 100 ms blocks, short overlapping windows and early flush on a pause.
 export function segment(report,emit){
   let blocks=[],quiet=0,active=0,since=0,peak=0;
   return block=>{
-    let sum=0;
-    for(const x of block) sum+=x*x;
+    let sum=0,clip=0;
+    for(const x of block){sum+=x*x;if(Math.abs(x)>.985)clip++;}
     const rms=Math.sqrt(sum/block.length);
     peak=Math.max(rms,peak*.94);
     const voice=rms>Math.max(.001,peak*.10);
-    report(rms);
+    report(rms,clip>4,block);
     blocks.push(block);
     if(blocks.length>85) blocks.shift();
     if(voice){active++;quiet=0;}else quiet++;
@@ -27,7 +28,12 @@ export function segment(report,emit){
   };
 }
 
-export function listenLocal(ui){
+export function listenLocal(ui,mode='local'){
+  let filtered=mode!=='raw',started,original=null,retry=false;
+  function report(rms,clip,block){
+    ui.level(rms,clip);
+    ui.sampleBlock(block);
+  }
   let feed,discard=false;
   let ctx,stream,worker,node,busy=false,pending,closed=false,timer,ready=false;
   function close(){
@@ -42,9 +48,19 @@ export function listenLocal(ui){
   function fail(msg){
     if(!closed) ui.fail(msg);
   }
-  function send(audio){
+  function send(audio,second=false){
+    if(closed)return;
     if(busy){pending=audio;return;}
     busy=true;
+    started=performance.now();
+    retry=second;
+    original=mode==='local'&&!retry?audio.slice():null;
+    if(filtered){
+      audio=enhance(audio);
+      let max=.05;
+      for(const v of audio)max=Math.max(max,Math.abs(v));
+      for(let i=0;i<audio.length;i++)audio[i]*=.85/max;
+    }
     ui.busy();
     clearTimeout(timer);
     timer=setTimeout(()=>fail('Cihaz modeli zamanında çalıştıramadı. Tarayıcı modunu deneyin.'),60000);
@@ -85,7 +101,7 @@ export function listenLocal(ui){
           stream.getAudioTracks()[0].onended=()=>fail('Mikrofon bağlantısı kesildi.');
           await ctx.resume();
           if(closed)return;
-          feed=segment(ui.level,send);
+          feed=segment(report,send);
           if(worklet){
             node=new AudioWorkletNode(ctx,'mono-capture');
             node.port.onmessage=e=>{if(!closed)feed(e.data);};
@@ -110,7 +126,20 @@ export function listenLocal(ui){
         return;
       }
       busy=false;
-      if(!discard)ui.result(data.text);
+      if(!discard){
+        const ms=performance.now()-started;
+        const hit=ui.result(data.text,filtered,ms);
+        if(mode==='local'&&!hit){
+          filtered=!filtered;
+          // A fast device can retry the same window. On slower devices,
+          // alternate on the latest available audio instead of backing up.
+          if(!retry&&!pending&&ms<1350&&original?.length>=48000){
+            send(original,true);
+            return;
+          }
+        }
+      }
+      original=null;
       discard=false;
       if(pending){const next=pending;pending=null;send(next);}
     };
@@ -119,8 +148,9 @@ export function listenLocal(ui){
   start().catch(()=>fail('Bu cihazda ses işleme başlatılamadı. Tarayıcı modunu deneyin.'));
   close.reset=()=>{
     discard=busy;
+    original=null;filtered=mode!=='raw';
     pending=null;
-    feed=segment(ui.level,send);
+    feed=segment(report,send);
   };
   return close;
 }

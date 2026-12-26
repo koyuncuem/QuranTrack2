@@ -1,14 +1,16 @@
-# QuranListener v5 — Live Quran Tracker
+# QuranListener v5.1 — Live Quran Tracker
 
 A Turkish-language web app that listens to Arabic Quran recitation, finds the matching ayah, and displays the Arabic text alongside the Diyanet Turkish translation.
 
 ## Cami mode (default)
 
-Open via HTTPS or localhost, select **Cami · Tilavet modeli** and press **Mikrofonu aç**. Allow about 130 MB of downloads on the first run. The browser may evict its cache. Keep the screen on. A signal meter distinguishes low input from a failed transcription. Use **Tarayıcı** for the previous browser engine. Switching requires stopping first.
+Open via HTTPS or localhost, select **Cami · Otomatik** and press **Mikrofonu aç**. Allow about 130 MB of downloads on the first run. The browser may evict its cache. Keep the screen on. A signal meter distinguishes low input from a failed transcription. Use **Tarayıcı** for the previous browser engine. Switching requires stopping first.
 
 The local worker loads Transformers.js 3.7.6 from jsDelivr and [Mustanad’s q8 ONNX conversion](https://huggingface.co/Mustanad/whisper-base-ar-quran-onnx) of Tarteel's Quran Whisper Base model from Hugging Face. Audio stays on the device in this mode. A high-pass filter, limited peak normalization and overlapping windows up to 8.5 seconds preserve context. The recognizer runs every 2.8 seconds during continuous speech or after a pause. A slow device may skip windows. Last-word highlighting indicates the last matched transcript position. Inferences can lag by several seconds, omit words or invent text.
 
-Build a downloadable file with `python3 standalone.py QuranListener-v5.html`. It embeds the reader and Quran data. External models and runtime still require internet. Some mobile browsers require HTTPS to access a microphone.
+Build a downloadable file with `python3 standalone.py QuranListener-v5.1.html`. It embeds the reader and Quran data. External models and runtime still require internet. Some mobile browsers require HTTPS to access a microphone.
+
+Auto starts with a spectral filter that attenuates persistent noise and estimates delayed energy. After a miss it changes paths. When the first pass takes less than 1.35 seconds and there is no pending window, it can retry a window of at least three seconds once. Choose a fixed mode for comparison. The level in dBFS reflects microphone signal energy including noise. The test clip captures the 16 kHz input after the 85 Hz high-pass and before window gain and spectral filtering.
 
 ## Features
 
@@ -84,7 +86,7 @@ Recognized words are mapped to the unchanged Uthmani text, accounting for joined
 - Recognition of every passage is not guaranteed. Melodic recitation, noise, short phrases, and repeated passages can cause missed or incorrect matches.
 - A previous browser-mode [real-time test with three Al-Fatihah recordings](recitation-test.md) found 12 of 21 ayahs and 12 of 87 word positions during their reference intervals. The test used direct audio input. Physical microphone accuracy remains unverified.
 - A working network connection may be required by the browser speech service. Continuous operation in the background or with the screen locked is not guaranteed.
-- The app does not store audio recordings. The browser may send audio to its own speech-recognition provider.
+- The optional 20-second test keeps a mono WAV in memory until deleted or the page closes. Downloading saves a separate file. Samples are never uploaded by the app. The browser may send audio to its own speech-recognition provider.
 - Quran text is bundled locally; Google Fonts is an external font request.
 - This is a reading aid, not a recitation-correctness assessment or authoritative tafsir.
 
