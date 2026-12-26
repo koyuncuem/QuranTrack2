@@ -314,6 +314,53 @@ export function createMatcher(surahs) {
     });
     if(compatible.length===1)return hit(compatible[0]);
   };
+  // Once positioned, use short runs inside a noisy transcript. Only
+  // advance to exact words. An adjacent near miss may corroborate a run.
+  find.advance=(text,anchor)=>{
+    const cursor=anchor?.end;
+    if(!Number.isInteger(cursor)||!refs[cursor]||refs[cursor].id!==anchor.id)return;
+    const ts=normalize(text).split(' ').slice(-18);
+    const hits=new Map();
+    const upper=Math.min(cursor+10,ranges.get(anchor.id+1)?.end??ranges.get(anchor.id).end);
+    for(let k=cursor+1;k<=upper&&refs[k].surah===anchor.surah;k++){
+      for(let j=1;j<ts.length;j++){
+        if(ts[j]!==words[k]||ts[j].length<3)continue;
+        const prev=words[k-1],heard=ts[j-1];
+        const exact=prev===heard;
+        const letters=prev.length+words[k].length;
+        if(exact){
+          if(letters<8||prev===words[k])continue;
+        }else{
+          if(k>cursor+3||letters<10||prev.length<5||words[k].length<5||
+             Math.abs(heard.length-prev.length)>1||letterErrors(heard,prev,1)>1)continue;
+        }
+        const score=letters+(exact?4:0);
+        if((hits.get(k)?.score??0)>=score)continue;
+        hits.set(k,{...refs[k],end:k,score,raw:exact?1:1-1/letters,
+          matchedWords:refs.slice(exact?k-1:k,k+1),offset:j-k});
+      }
+    }
+    const candidates=[...hits.values()].sort((a,b)=>b.end-a.end);
+    const best=candidates[0];
+    if(!best||candidates.some(m=>m.offset!==best.offset&&m.score>=best.score-1))return;
+    if(best){delete best.offset;return best;}
+  };
+  // An isolated pair can only be offered for explicit selection.
+  find.suggest=text=>{
+    const ts=normalize(text).split(' ').slice(-18);
+    let candidate;
+    for(let j=1;j<ts.length;j++){
+      const a=ts[j-1],b=ts[j];
+      if(a===b||Math.min(a.length,b.length)<5||a.length+b.length<12)continue;
+      const hits=find.fragment(a+' '+b,null);
+      if(hits.length!==1)continue;
+      const {start,end}=hits[0];
+      if(refs[start].id!==refs[end].id)continue;
+      if(candidate&&candidate.id!==refs[end].id)return;
+      candidate={...refs[end],end,raw:1,matchedWords:refs.slice(start,end+1)};
+    }
+    return candidate;
+  };
   return find;
 }
 
@@ -371,6 +418,10 @@ export function prayerMatcher(find){
     previous=anchor;
     lastAt=now;
     const local=matchWindow(find,text,anchor);
+    if(!local.match&&!local.choices?.length){
+      const step=find.advance?.(text,anchor);
+      if(step){candidate=null;fragments=[];return {match:step,scope:'nearby'};}
+    }
     const current=local.match?[]:find.fragment?.(text,anchor)??[];
     const normalized=normalize(text);
     const joined=find.continueFragment?.(normalized===lastText?[]:fragments,current,anchor);

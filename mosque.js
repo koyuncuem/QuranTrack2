@@ -30,13 +30,16 @@ function gainWindow(audio){
 }
 
 // Normalize only after selecting the actual window, never twice on retry.
-export function autoWindow(audio,misses,longHit){
+export function autoWindow(audio,misses,longHit,tracking=false){
+  // After a long match, favor recent speech so a repeated opening
+  // cannot dominate the whole 24-second input.
+  if(tracking)return gainWindow(audio.slice(-15*16000));
   const extend=longHit||(misses>=2&&(misses<6||misses%2===0));
   return gainWindow(extend&&audio.length>=192000?audio:audio.slice(-136000));
 }
 
 export function listenLocal(ui,mode='local'){
-  let misses=0,longHit=false;
+  let misses=0,longHit=false,slow=false;
   let paths=['clarity','filtered','raw','echo'],first=true;
   let path=mode==='local'?paths[0]:mode,started,original=null,retry=false;
   function report(rms,clip,block){
@@ -63,8 +66,8 @@ export function listenLocal(ui,mode='local'){
     // Keep short windows for initial acquisition. After repeated misses
     // give slow, sustained recitation enough context to disambiguate.
     if(mode==='local'&&!second){
-      audio=autoWindow(audio,misses,longHit);
-      if(audio.length>136000)path='raw';
+      audio=autoWindow(audio,misses,longHit,slow);
+      if(audio.length>136000||slow)path='raw';
     }
     if(first&&mode==='local'){
       first=false;
@@ -91,7 +94,7 @@ export function listenLocal(ui,mode='local'){
     await ctx.resume();
     if(closed)return;
     if(ctx.sampleRate!==16000) throw Error('AudioWorklet');
-    worker=new Worker(new URL('./tilavet-worker.js?v=55',import.meta.url));
+    worker=new Worker(new URL('./tilavet-worker.js?v=56',import.meta.url));
     const loadError='Model yüklenemedi. İnternet bağlantısını ve cihaz belleğini kontrol edin veya tarayıcı modunu seçin.';
     worker.onerror=()=>fail(ready?'Tilavet modeli durdu. Yeniden deneyin.':loadError);
     const watch=()=>{
@@ -152,6 +155,8 @@ export function listenLocal(ui,mode='local'){
         if(!retry){
           misses=hit?0:misses+1;
           longHit=hit&&duration>=12;
+          if(longHit)slow=true;
+          if(misses>=5)slow=false;
         }
         if(mode==='local'&&!hit){
           path=paths[(paths.indexOf(path)+1)%paths.length];
@@ -172,7 +177,7 @@ export function listenLocal(ui,mode='local'){
   start().catch(()=>fail('Bu cihazda ses işleme başlatılamadı. Tarayıcı modunu deneyin.'));
   close.reset=()=>{
     discard=busy;
-    misses=0;longHit=false;first=true;
+    misses=0;longHit=false;slow=false;first=true;
     original=null;path=mode==='local'?paths[0]:mode;
     pending=null;
     feed=segment(report,send,mode==='local');

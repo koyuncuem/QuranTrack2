@@ -65,3 +65,5 @@ for(let i=0;i<15;i++)adaptive(new Float32Array(1600));
 for(let i=0;i<28;i++)adaptive(new Float32Array(1600).fill(.01));
 assert.ok(history.at(-1).length<=31*1600);
 console.log('Adaptive length, bounded gain and silence reset passed');
+assert.equal(autoWindow(full.slice(),0,true,true).length,15*16000);
+assert.equal(autoWindow(full.slice(0,160000),1,false,true).length,160000);

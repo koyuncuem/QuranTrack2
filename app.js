@@ -1,7 +1,7 @@
 import {wave,meter} from './signal.js';
-import {listenLocal} from './mosque.js?v=55';
+import {listenLocal} from './mosque.js?v=56';
 import {verseWindow} from './sequence.js';
-import {prayerMatcher,createMatcher, mapDisplayWords, normalize} from './matcher.js?v=55';
+import {prayerMatcher,createMatcher, mapDisplayWords, normalize} from './matcher.js?v=56';
 const $ = id => document.getElementById(id);
 let data, find, s=1, v=1, anchor=null, running=false, recognition=null;
 let restart=null, stale=null, tail='', matched=false, retries=0, highlight=null, lastProcessed='';
@@ -73,12 +73,12 @@ function follow(changed) {
 }
 function clearHighlight() { document.body.classList.remove('waiting'); highlight=null; if(data) draw(); }
 let choices=[];
-function offer(matches=[]) {
+function offer(matches=[],suggested=false) {
   choices=matches;
   $('choices').hidden=!matches.length;
   $('candidate').replaceChildren();
   if(!matches.length) return;
-  const placeholder=new Option(matches.length+' eşleşme · Ayet seçin','');
+  const placeholder=new Option(suggested?'Olası ayet · Seçerek doğrulayın':matches.length+' eşleşme · Ayet seçin','');
   placeholder.disabled=true;
   $('candidate').append(placeholder);
   matches.forEach((m,i)=>$('candidate').append(new Option(
@@ -97,7 +97,7 @@ function process(text, live, selected=null, evaluated=null) {
   if(!selected && live && !evaluated && normalized===lastProcessed) return;
   lastProcessed=normalized;
   const result=selected ? {match:selected} : evaluated??find(text,anchor);
-  offer(result.choices);
+  offer(result.choices,result.suggested);
   if(result.match) {
     document.body.classList.remove('waiting');
     const m=result.match;
@@ -118,7 +118,10 @@ function process(text, live, selected=null, evaluated=null) {
         stale=setTimeout(clearHighlight,1600);
       }
     } else { clearTimeout(stale); clearHighlight(); }
-    message(choices.length?'Birden fazla ayet bulundu':live?'Tilavet dinleniyor':'Biraz daha metin gerekli',
+    if(result.suggested){
+      const m=choices[0];
+      message('Olası ayet · '+names[m.surah-1]+' '+m.surah+':'+m.ayah,'İki kelime uyuşuyor. Takip için listeden doğrulayın veya dinlemeye devam edin.');
+    }else message(choices.length?'Birden fazla ayet bulundu':live?'Tilavet dinleniyor':'Biraz daha metin gerekli',
       choices.length?'Listeden ayeti seçin veya birkaç kelime daha okuyun.':
       result.reason==='short'?'Birkaç belirgin Arapça kelime bekleniyor.':
       result.reason==='ambiguous'?'Bu sözler birden fazla yerde geçiyor. Birkaç kelime daha okuyun.':
@@ -206,11 +209,15 @@ function beginLocal(){
       const norm=normalize(text);
       const result=evaluatePrayer(text,anchor,retry);
       const hit=Boolean(result.match||result.choices?.length);
+      if(!hit&&!anchor){
+        const option=find.suggest(text);
+        if(option){result.choices=[option];result.suggested=true;}
+      }
       misses=hit?0:misses+1;
-      $('quality').textContent='Deneme '+(++rounds)+' · '+({clarity:'Netleştirme',echo:'Yankı azaltma',filtered:'Filtreli',raw:'Doğrudan'}[path])+' · '+duration.toFixed(1)+' sn ses · '+(ms/1000).toFixed(1)+' sn · '+(result.match?'Ayet bulundu':result.choices?.length?'Birden çok ayet':norm?'Eşleşmedi':'Kelime yok');
+      $('quality').textContent='Deneme '+(++rounds)+' · '+({clarity:'Netleştirme',echo:'Yankı azaltma',filtered:'Filtreli',raw:'Doğrudan'}[path])+' · '+duration.toFixed(1)+' sn ses · '+(ms/1000).toFixed(1)+' sn · '+(result.match?'Ayet bulundu':result.suggested?'Olası ayet':result.choices?.length?'Birden çok ayet':norm?'Eşleşmedi':'Kelime yok');
       if(norm)process(text,true,null,result);
       else {$('transcript').textContent='—';lastProcessed='';offer();message('Ses var, kelime bulunamadı','Yeni ses parçası bekleniyor.');}
-      if(misses>=3)message('Ses var, ayet doğrulanamadı','Ses çubuğu yalnızca seviyeyi gösterir. 20 saniyelik ses testiyle mikrofonun ne aldığını dinleyebilirsiniz.');
+      if(misses>=3&&!result.suggested)message('Ses var, ayet doğrulanamadı','Ses çubuğu yalnızca seviyeyi gösterir. 20 saniyelik ses testiyle mikrofonun ne aldığını dinleyebilirsiniz.');
       return hit;
     },
     fail(msg){stop();message('Dinleme durdu',msg);}

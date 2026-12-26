@@ -1,4 +1,4 @@
-# QuranListener v5.5 — Live Quran Tracker
+# QuranListener v5.6 — Live Quran Tracker
 
 A Turkish-language web app that listens to Arabic Quran recitation, finds the matching ayah, and displays the Arabic text alongside the Diyanet Turkish translation.
 
@@ -10,7 +10,11 @@ The local worker loads Transformers.js 3.7.6 from jsDelivr and [Mustanad’s q8 
 
 In Cami mode, two consecutive exact transcript fragments can locate a unique contiguous passage in the same surah (at least two words each and 16 normalized letters total, within 15 seconds). Reprocessing the same audio does not count as a second window. With a selected verse or a tracked position, a unique short phrase of at least eight letters can also advance locally. This changes matching only. Run `node tests/fragments.mjs` to check text splits including Fussilet 41:30 and Ahkâf 46:13.
 
-Build a downloadable file with `python3 standalone.py QuranListener-v5.5.html`. It embeds the reader and Quran data. External models and runtime still require internet. Some mobile browsers require HTTPS to access a microphone.
+Build a downloadable file with `python3 standalone.py QuranListener-v5.6.html`. It embeds the reader and Quran data. External models and runtime still require internet. Some mobile browsers require HTTPS to access a microphone.
+
+In Cami mode, a unique pair of long words may produce an optional verse suggestion before a position is established. The reader stays in place until the user confirms or the automatic matcher independently finds a passage.
+
+After a match on a long window, automatic mode processes the latest 15 seconds directly until five misses or a reset. Once a position is known, tracking can use two adjacent words within ten words of the cursor, up to the next verse in the same surah. A one-letter error in a long preceding word can support a nearby exact word, but only exact words are highlighted.
 
 After two unsuccessful windows, automatic mode can use 12–24 seconds of uninterrupted audio without spectral filtering. A pause of 0.9 seconds clears the longer history. Continued misses alternate short and long windows after six failures. Fixed modes keep the original 8.5-second limit. The diagnostic line lists the input duration and processing time separately.
 

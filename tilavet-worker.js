@@ -18,7 +18,7 @@ self.onmessage=async ({data})=>{
     } else {
       let {audio,path}=data;
       if(path!=='raw'){
-        const {enhance,dereverb,clarity}=await import('./enhance.js?v=55');
+        const {enhance,dereverb,clarity}=await import('./enhance.js?v=56');
         if(path==='echo'&&audio.length<48000)path='filtered';
         audio=path==='clarity'?clarity(audio):enhance(path==='echo'?dereverb(audio):audio);
         let peak=.85/18;
