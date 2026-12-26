@@ -75,7 +75,7 @@ export function listenLocal(ui,mode='local'){
     await ctx.resume();
     if(closed)return;
     if(ctx.sampleRate!==16000) throw Error('AudioWorklet');
-    worker=new Worker(new URL('./tilavet-worker.js?v=53',import.meta.url));
+    worker=new Worker(new URL('./tilavet-worker.js?v=54',import.meta.url));
     const loadError='Model yüklenemedi. İnternet bağlantısını ve cihaz belleğini kontrol edin veya tarayıcı modunu seçin.';
     worker.onerror=()=>fail(ready?'Tilavet modeli durdu. Yeniden deneyin.':loadError);
     const watch=()=>{
@@ -132,7 +132,7 @@ export function listenLocal(ui,mode='local'){
       busy=false;
       if(!discard){
         const ms=performance.now()-started;
-        const hit=ui.result(data.text,data.path,ms);
+        const hit=ui.result(data.text,data.path,ms,retry);
         if(mode==='local'&&!hit){
           path=paths[(paths.indexOf(path)+1)%paths.length];
           // A fast device can retry the same window. On slower devices,

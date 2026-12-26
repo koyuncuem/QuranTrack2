@@ -1,7 +1,7 @@
 import {wave,meter} from './signal.js';
-import {listenLocal} from './mosque.js?v=53';
+import {listenLocal} from './mosque.js?v=54';
 import {verseWindow} from './sequence.js';
-import {prayerMatcher,createMatcher, mapDisplayWords, normalize} from './matcher.js?v=53';
+import {prayerMatcher,createMatcher, mapDisplayWords, normalize} from './matcher.js?v=54';
 const $ = id => document.getElementById(id);
 let data, find, s=1, v=1, anchor=null, running=false, recognition=null;
 let restart=null, stale=null, tail='', matched=false, retries=0, highlight=null, lastProcessed='';
@@ -201,10 +201,10 @@ function beginLocal(){
       $('signalText').textContent=label+' · '+db+' dBFS';
     },
     busy(){$('pill').textContent='İşleniyor';},
-    result(text,path,ms){
+    result(text,path,ms,retry){
       $('pill').textContent='Dinliyor';
       const norm=normalize(text);
-      const result=evaluatePrayer(text,anchor);
+      const result=evaluatePrayer(text,anchor,retry);
       const hit=Boolean(result.match||result.choices?.length);
       misses=hit?0:misses+1;
       $('quality').textContent='Deneme '+(++rounds)+' · '+({clarity:'Netleştirme',echo:'Yankı azaltma',filtered:'Filtreli',raw:'Doğrudan'}[path])+' · '+(ms/1000).toFixed(1)+' sn · '+(result.match?'Ayet bulundu':result.choices?.length?'Birden çok ayet':norm?'Eşleşmedi':'Kelime yok');

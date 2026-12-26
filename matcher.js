@@ -279,6 +279,41 @@ export function createMatcher(surahs) {
     return primary;
   };
   find.recover=(ts,anchor)=>recover(ts,anchor)||phrase(ts,anchor);
+  // Preserve all occurrences of a short fragment, including repeated
+  // openings. A later fragment must continue it at exactly one location.
+  find.fragment=(text,anchor)=>{
+    const ts=normalize(text).split(' ').slice(-14);
+    if(ts.length<2)return [];
+    const lock=ranges.get(anchor?.id);
+    const lo=lock?Math.max(lock.start,(anchor.end??lock.start)-1):0;
+    const hi=lock?(ranges.get(anchor.id+5)?.end??words.length-1):words.length-1;
+    const hits=[];
+    for(const start of index.get(ts[0])||[]){
+      const end=start+ts.length-1;
+      if(end>hi)break;
+      if(start<lo||!ts.every((w,i)=>words[start+i]===w))continue;
+      hits.push({start,end,letters:ts.join('').length});
+    }
+    return hits;
+  };
+  find.continueFragment=(prior,current,anchor)=>{
+    if(!current.length)return;
+    const hit=({start,end})=>({...refs[end],end,raw:1,matchedWords:refs.slice(start,end+1)});
+    // A manually selected verse or established cursor narrows the search.
+    if(anchor&&current.length===1){
+      const m=current[0];
+      if(m.letters>=8&&(Number.isInteger(anchor.end)?
+        m.end>anchor.end&&m.start<=anchor.end+5:refs[m.end].id===anchor.id))return hit(m);
+    }
+    if(!prior.length)return;
+    const ends=new Map(prior.map(m=>[m.end,m]));
+    const compatible=current.filter(m=>{
+      const a=ends.get(m.start-1);
+      return a&&refs[a.start].surah===refs[m.end].surah&&
+        a.letters+m.letters>=16&&m.end-a.start<14;
+    });
+    if(compatible.length===1)return hit(compatible[0]);
+  };
   return find;
 }
 
@@ -329,11 +364,19 @@ function letterErrors(a,b,limit){
 // In prayer Al-Fatihah may be followed by a passage anywhere in the Quran.
 // Require two distinct, advancing positions in the same new chapter.
 export function prayerMatcher(find){
-  let candidate=null,previous=null;
-  return (text,anchor)=>{
-    if(previous!==anchor)candidate=null;
+  let candidate=null,previous=null,fragments=[],lastText='',lastAt=0;
+  return (text,anchor,retry=false)=>{
+    const now=performance.now();
+    if(previous!==anchor||retry||now-lastAt>15000){candidate=null;fragments=[];}
     previous=anchor;
+    lastAt=now;
     const local=matchWindow(find,text,anchor);
+    const current=local.match?[]:find.fragment?.(text,anchor)??[];
+    const normalized=normalize(text);
+    const joined=find.continueFragment?.(normalized===lastText?[]:fragments,current,anchor);
+    fragments=current;
+    lastText=normalized;
+    if(joined){candidate=null;return {match:joined,scope:local.scope};}
     if(local.match||local.choices?.length||anchor?.surah!==1||anchor.ayah<5){
       candidate=null;
       return local;
