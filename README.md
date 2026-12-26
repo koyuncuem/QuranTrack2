@@ -1,4 +1,4 @@
-# QuranListener v5.4 — Live Quran Tracker
+# QuranListener v5.5 — Live Quran Tracker
 
 A Turkish-language web app that listens to Arabic Quran recitation, finds the matching ayah, and displays the Arabic text alongside the Diyanet Turkish translation.
 
@@ -6,11 +6,13 @@ A Turkish-language web app that listens to Arabic Quran recitation, finds the ma
 
 Open via HTTPS or localhost, select **Cami · Otomatik** and press **Mikrofonu aç**. Allow about 130 MB of downloads on the first run. The browser may evict its cache. Keep the screen on. A signal meter distinguishes low input from a failed transcription. Use **Tarayıcı** for the previous browser engine. Switching requires stopping first.
 
-The local worker loads Transformers.js 3.7.6 from jsDelivr and [Mustanad’s q8 ONNX conversion](https://huggingface.co/Mustanad/whisper-base-ar-quran-onnx) of Tarteel's Quran Whisper Base model from Hugging Face. Audio stays on the device in this mode. A high-pass filter, limited peak normalization and overlapping windows up to 8.5 seconds preserve context. The recognizer runs every 2.8 seconds during continuous speech or after a pause. A slow device may skip windows. Last-word highlighting indicates the last matched transcript position. Inferences can lag by several seconds, omit words or invent text.
+The local worker loads Transformers.js 3.7.6 from jsDelivr and [Mustanad’s q8 ONNX conversion](https://huggingface.co/Mustanad/whisper-base-ar-quran-onnx) of Tarteel's Quran Whisper Base model from Hugging Face. Audio stays on the device in this mode. A high-pass filter, limited peak normalization and overlapping windows initially up to 8.5 seconds preserve context. The recognizer runs every 2.8 seconds during continuous speech or after a pause. A slow device may skip windows. Last-word highlighting indicates the last matched transcript position. Inferences can lag by several seconds, omit words or invent text.
 
 In Cami mode, two consecutive exact transcript fragments can locate a unique contiguous passage in the same surah (at least two words each and 16 normalized letters total, within 15 seconds). Reprocessing the same audio does not count as a second window. With a selected verse or a tracked position, a unique short phrase of at least eight letters can also advance locally. This changes matching only. Run `node tests/fragments.mjs` to check text splits including Fussilet 41:30 and Ahkâf 46:13.
 
-Build a downloadable file with `python3 standalone.py QuranListener-v5.4.html`. It embeds the reader and Quran data. External models and runtime still require internet. Some mobile browsers require HTTPS to access a microphone.
+Build a downloadable file with `python3 standalone.py QuranListener-v5.5.html`. It embeds the reader and Quran data. External models and runtime still require internet. Some mobile browsers require HTTPS to access a microphone.
+
+After two unsuccessful windows, automatic mode can use 12–24 seconds of uninterrupted audio without spectral filtering. A pause of 0.9 seconds clears the longer history. Continued misses alternate short and long windows after six failures. Fixed modes keep the original 8.5-second limit. The diagnostic line lists the input duration and processing time separately.
 
 Auto starts with pre-emphasis for bass-heavy input or spectral suppression otherwise. On misses it cycles through clarity, noise suppression, direct audio and weighted prediction error plus filtering. Cami · Ses netleştirme selects the fixed clarity path. After an automatic lock near the end of Al-Fatihah, two consecutive advancing matches in another surah can move the tracker there. The worker predicts delayed energy from 16 frames starting 48 ms in the past, using three iterations. Select Cami · Yankı azaltma to test this path directly on windows of at least three seconds. When the first pass takes less than 1.35 seconds and there is no pending window, it can retry a window of at least three seconds once. Choose a fixed mode for comparison. The level in dBFS reflects microphone signal energy including noise. The test clip captures the 16 kHz input after the 85 Hz high-pass and before window gain and spectral filtering.
 

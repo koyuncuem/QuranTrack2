@@ -1,5 +1,5 @@
 // 100 ms blocks, short overlapping windows and early flush on a pause.
-export function segment(report,emit){
+export function segment(report,emit,adaptive=false){
   let blocks=[],quiet=0,active=0,since=0,peak=0;
   return block=>{
     let sum=0,clip=0;
@@ -9,32 +9,41 @@ export function segment(report,emit){
     const voice=rms>Math.max(.001,peak*.10);
     report(rms,clip>4,block);
     blocks.push(block);
-    if(blocks.length>85) blocks.shift();
+    if(blocks.length>(adaptive?240:85)) blocks.shift();
     if(voice){active++;quiet=0;}else quiet++;
     since++;
     if(quiet>8){peak=rms;blocks=blocks.slice(-3);since=active=0;return;}
     if(active<7 || (since<28 && quiet!==4)) return;
     const audio=new Float32Array(blocks.length*1600);
-    let max=0;
-    blocks.forEach((b,i)=>{
-      audio.set(b,i*1600);
-      for(const x of b) max=Math.max(max,Math.abs(x));
-    });
-    const gain=Math.min(18,.85/max);
-    for(let i=0;i<audio.length;i++) audio[i]*=gain;
-    emit(audio);
+    blocks.forEach((b,i)=>audio.set(b,i*1600));
+    emit(adaptive?audio:gainWindow(audio));
     since=active=0;
   };
 }
 
+function gainWindow(audio){
+  let peak=0;
+  for(const x of audio)peak=Math.max(peak,Math.abs(x));
+  const gain=Math.min(18,.85/peak);
+  for(let i=0;i<audio.length;i++)audio[i]*=gain;
+  return audio;
+}
+
+// Normalize only after selecting the actual window, never twice on retry.
+export function autoWindow(audio,misses,longHit){
+  const extend=longHit||(misses>=2&&(misses<6||misses%2===0));
+  return gainWindow(extend&&audio.length>=192000?audio:audio.slice(-136000));
+}
+
 export function listenLocal(ui,mode='local'){
+  let misses=0,longHit=false;
   let paths=['clarity','filtered','raw','echo'],first=true;
   let path=mode==='local'?paths[0]:mode,started,original=null,retry=false;
   function report(rms,clip,block){
     ui.level(rms,clip);
     ui.sampleBlock(block);
   }
-  let feed,discard=false;
+  let feed,discard=false,duration=0;
   let ctx,stream,worker,node,busy=false,pending,closed=false,timer,ready=false;
   function close(){
     closed=true;
@@ -51,6 +60,12 @@ export function listenLocal(ui,mode='local'){
   function send(audio,second=false){
     if(closed)return;
     if(busy){pending=audio;return;}
+    // Keep short windows for initial acquisition. After repeated misses
+    // give slow, sustained recitation enough context to disambiguate.
+    if(mode==='local'&&!second){
+      audio=autoWindow(audio,misses,longHit);
+      if(audio.length>136000)path='raw';
+    }
     if(first&&mode==='local'){
       first=false;
       let diff=0,energy=0;
@@ -61,6 +76,7 @@ export function listenLocal(ui,mode='local'){
       if(diff>.32**2*energy)paths=['filtered','raw','clarity','echo'];
       path=paths[0];
     }
+    duration=audio.length/16000;
     busy=true;
     started=performance.now();
     retry=second;
@@ -75,7 +91,7 @@ export function listenLocal(ui,mode='local'){
     await ctx.resume();
     if(closed)return;
     if(ctx.sampleRate!==16000) throw Error('AudioWorklet');
-    worker=new Worker(new URL('./tilavet-worker.js?v=54',import.meta.url));
+    worker=new Worker(new URL('./tilavet-worker.js?v=55',import.meta.url));
     const loadError='Model yüklenemedi. İnternet bağlantısını ve cihaz belleğini kontrol edin veya tarayıcı modunu seçin.';
     worker.onerror=()=>fail(ready?'Tilavet modeli durdu. Yeniden deneyin.':loadError);
     const watch=()=>{
@@ -105,7 +121,7 @@ export function listenLocal(ui,mode='local'){
           stream.getAudioTracks()[0].onended=()=>fail('Mikrofon bağlantısı kesildi.');
           await ctx.resume();
           if(closed)return;
-          feed=segment(report,send);
+          feed=segment(report,send,mode==='local');
           if(worklet){
             node=new AudioWorkletNode(ctx,'mono-capture');
             node.port.onmessage=e=>{if(!closed)feed(e.data);};
@@ -132,12 +148,16 @@ export function listenLocal(ui,mode='local'){
       busy=false;
       if(!discard){
         const ms=performance.now()-started;
-        const hit=ui.result(data.text,data.path,ms,retry);
+        const hit=ui.result(data.text,data.path,ms,retry,duration);
+        if(!retry){
+          misses=hit?0:misses+1;
+          longHit=hit&&duration>=12;
+        }
         if(mode==='local'&&!hit){
           path=paths[(paths.indexOf(path)+1)%paths.length];
           // A fast device can retry the same window. On slower devices,
           // alternate on the latest available audio instead of backing up.
-          if(!retry&&!pending&&ms<1350&&original?.length>=48000){
+          if(duration<12&&!retry&&!pending&&ms<1350&&original?.length>=48000){
             send(original,true);
             return;
           }
@@ -152,9 +172,10 @@ export function listenLocal(ui,mode='local'){
   start().catch(()=>fail('Bu cihazda ses işleme başlatılamadı. Tarayıcı modunu deneyin.'));
   close.reset=()=>{
     discard=busy;
+    misses=0;longHit=false;first=true;
     original=null;path=mode==='local'?paths[0]:mode;
     pending=null;
-    feed=segment(report,send);
+    feed=segment(report,send,mode==='local');
   };
   return close;
 }

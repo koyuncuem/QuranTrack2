@@ -48,3 +48,20 @@ assert.equal(matchWindow(find,'اي اي بسم الله اي',null).match,undef
 assert.equal(matchWindow(find,'هذا كلام عادي من الميكروفون',null).match,undefined);
 assert.equal(matchWindow(find,'قل هو الله احد سلام',{id:2}).match,undefined);
 console.log('Signal, WAV, trimmed windows and scope passed');
+
+import {autoWindow} from '../mosque.js';
+const history=[];
+const adaptive=segment(()=>{},a=>history.push(a),true);
+for(let i=0;i<280;i++)adaptive(new Float32Array(1600).fill(.005));
+const full=history.at(-1);
+assert.equal(full.length,24*16000);
+assert.equal(autoWindow(full,1,false).length,136000);
+assert.equal(autoWindow(full.slice(0,11*16000),2,false).length,136000);
+assert.equal(autoWindow(full.slice(),2,false).length,24*16000);
+assert.equal(autoWindow(full.slice(),0,true).length,24*16000);
+assert.equal(autoWindow(full.slice(),7,false).length,136000);
+assert.ok(Math.abs(autoWindow(full.slice(),4,false)[0]-.09)<1e-6);
+for(let i=0;i<15;i++)adaptive(new Float32Array(1600));
+for(let i=0;i<28;i++)adaptive(new Float32Array(1600).fill(.01));
+assert.ok(history.at(-1).length<=31*1600);
+console.log('Adaptive length, bounded gain and silence reset passed');
