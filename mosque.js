@@ -1,5 +1,5 @@
 // 100 ms blocks, short overlapping windows and early flush on a pause.
-export function segment(report,emit,adaptive=false){
+export function segment(report,emit,adaptive=false,small=false){
   let blocks=[],quiet=0,active=0,since=0,peak=0;
   return block=>{
     let sum=0,clip=0;
@@ -9,11 +9,11 @@ export function segment(report,emit,adaptive=false){
     const voice=rms>Math.max(.001,peak*.10);
     report(rms,clip>4,block);
     blocks.push(block);
-    if(blocks.length>(adaptive?240:85)) blocks.shift();
+    if(blocks.length>(small?160:adaptive?240:85)) blocks.shift();
     if(voice){active++;quiet=0;}else quiet++;
     since++;
     if(quiet>8){peak=rms;blocks=blocks.slice(-3);since=active=0;return;}
-    if(active<7 || (since<28 && quiet!==4)) return;
+    if(active<7 || (since<(small?16:28) && quiet!==4)) return;
     const audio=new Float32Array(blocks.length*1600);
     blocks.forEach((b,i)=>audio.set(b,i*1600));
     emit(adaptive?audio:gainWindow(audio));
@@ -41,7 +41,7 @@ export function autoWindow(audio,misses,longHit,tracking=false){
 export function listenLocal(ui,mode='local'){
   let misses=0,longHit=false,slow=false;
   let paths=['clarity','filtered','raw','echo'],first=true;
-  let path=mode==='local'?paths[0]:mode,started,original=null,retry=false;
+  let path=mode==='local'?paths[0]:mode==='small'?'raw':mode,started,original=null,retry=false;
   function report(rms,clip,block){
     ui.level(rms,clip);
     ui.sampleBlock(block);
@@ -94,7 +94,7 @@ export function listenLocal(ui,mode='local'){
     await ctx.resume();
     if(closed)return;
     if(ctx.sampleRate!==16000) throw Error('AudioWorklet');
-    worker=new Worker(new URL('./tilavet-worker.js?v=56',import.meta.url));
+    worker=new Worker(new URL('./tilavet-worker.js?v=57',import.meta.url));
     const loadError='Model yüklenemedi. İnternet bağlantısını ve cihaz belleğini kontrol edin veya tarayıcı modunu seçin.';
     worker.onerror=()=>fail(ready?'Tilavet modeli durdu. Yeniden deneyin.':loadError);
     const watch=()=>{
@@ -124,7 +124,7 @@ export function listenLocal(ui,mode='local'){
           stream.getAudioTracks()[0].onended=()=>fail('Mikrofon bağlantısı kesildi.');
           await ctx.resume();
           if(closed)return;
-          feed=segment(report,send,mode==='local');
+          feed=segment(report,send,mode==='local',mode==='small');
           if(worklet){
             node=new AudioWorkletNode(ctx,'mono-capture');
             node.port.onmessage=e=>{if(!closed)feed(e.data);};
@@ -172,15 +172,15 @@ export function listenLocal(ui,mode='local'){
       discard=false;
       if(pending){const next=pending;pending=null;send(next);}
     };
-    worker.postMessage({init:true});
+    worker.postMessage({init:true,small:mode==='small'});
   }
   start().catch(()=>fail('Bu cihazda ses işleme başlatılamadı. Tarayıcı modunu deneyin.'));
   close.reset=()=>{
     discard=busy;
     misses=0;longHit=false;slow=false;first=true;
-    original=null;path=mode==='local'?paths[0]:mode;
+    original=null;path=mode==='local'?paths[0]:mode==='small'?'raw':mode;
     pending=null;
-    feed=segment(report,send,mode==='local');
+    feed=segment(report,send,mode==='local',mode==='small');
   };
   return close;
 }

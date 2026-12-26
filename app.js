@@ -1,7 +1,7 @@
 import {wave,meter} from './signal.js';
-import {listenLocal} from './mosque.js?v=56';
+import {listenLocal} from './mosque.js?v=57';
 import {verseWindow} from './sequence.js';
-import {prayerMatcher,createMatcher, mapDisplayWords, normalize} from './matcher.js?v=56';
+import {prayerMatcher,createMatcher, mapDisplayWords, normalize} from './matcher.js?v=57';
 const $ = id => document.getElementById(id);
 let data, find, s=1, v=1, anchor=null, running=false, recognition=null;
 let restart=null, stale=null, tail='', matched=false, retries=0, highlight=null, lastProcessed='';
@@ -174,16 +174,18 @@ function sampleBlock(block){
 }
 window.addEventListener('pagehide',eraseSample);
 
+const sizeMB=()=>$('mode').value==='small'?47:130;
 function explainMode(){
-  $('notice').textContent=localMode()?'Ses cihazda işlenir. İlk indirme yaklaşık 130 MB. Wi-Fi önerilir.':'Ses tarayıcınızın konuşma hizmetine gönderilebilir.';
+  $('notice').textContent=localMode()?'Ses cihazda işlenir. İlk indirme yaklaşık '+sizeMB()+' MB. Wi-Fi önerilir.':'Ses tarayıcınızın konuşma hizmetine gönderilebilir.';
   message('Tilaveti dinlemeye hazır',localMode()?'Mikrofonu açın. İlk eşleşme birkaç saniye sürebilir.':'Arapça konuşma tanıma için mikrofonu açın.');
 }
 $('mode').onchange=explainMode;
 function beginLocal(){
   $('pill').textContent='Hazırlanıyor';
-  message('Tilavet modeli hazırlanıyor','İlk kullanımda yaklaşık 130 MB indirilir. Mikrofon henüz kapalı.');
+  message('Tilavet modeli hazırlanıyor','İlk kullanımda yaklaşık '+sizeMB()+' MB indirilir. Mikrofon henüz kapalı.');
   const readMeter=meter();
-  const evaluatePrayer=prayerMatcher(find);
+  const engine=$('mode').value==='small'?createMatcher(data,true):find;
+  const evaluatePrayer=prayerMatcher(engine);
   let misses=0,rounds=0;
   $('quality').textContent='';
   $('transcript').textContent='—';
@@ -209,8 +211,8 @@ function beginLocal(){
       const norm=normalize(text);
       const result=evaluatePrayer(text,anchor,retry);
       const hit=Boolean(result.match||result.choices?.length);
-      if(!hit&&!anchor){
-        const option=find.suggest(text);
+      if(!hit&&!anchor&&result.reason!=='sparse'){
+        const option=engine.suggest(text);
         if(option){result.choices=[option];result.suggested=true;}
       }
       misses=hit?0:misses+1;

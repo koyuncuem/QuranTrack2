@@ -29,11 +29,16 @@ export function mapDisplayWords(ayah) {
   })};
 }
 
-export function createMatcher(surahs) {
+export function createMatcher(surahs,uthmani=false) {
   const words = [], refs = [], index = new Map(), ranges = new Map();
   for (const s of surahs) for (const a of s.ayahs) {
     const start = words.length;
-    normalize(a.plain).split(' ').filter(Boolean).forEach((word, wordIndex) => {
+    const plain=normalize(a.plain).split(' ').filter(Boolean);
+    // Small emits unvocalized Uthmani spelling. Maintain identical offsets
+    // across engines where the printed text joins or splits lexical words.
+    const printed=uthmani&&a.ar?normalize(a.ar.replace(/[\u0610-\u061a\u06d6-\u06ed]/g,'')).split(' '):[];
+    const tokens=printed.length===plain.length?printed:plain;
+    tokens.forEach((word, wordIndex) => {
       const p = words.length; words.push(word); refs.push({surah:s.id, ayah:a.n, id:a.id, wordIndex});
       if (!index.has(word)) index.set(word, []);
       index.get(word).push(p);
@@ -331,7 +336,7 @@ export function createMatcher(surahs) {
         if(exact){
           if(letters<8||prev===words[k])continue;
         }else{
-          if(k>cursor+3||letters<10||prev.length<5||words[k].length<5||
+          if(refs[k].id!==anchor.id||k>cursor+3||letters<10||prev.length<5||words[k].length<5||
              Math.abs(heard.length-prev.length)>1||letterErrors(heard,prev,1)>1)continue;
         }
         const score=letters+(exact?4:0);
@@ -346,6 +351,8 @@ export function createMatcher(surahs) {
     if(best){delete best.offset;return best;}
   };
   // An isolated pair can only be offered for explicit selection.
+  find.needsContext=m=>uthmani&&m.matchedWords.length<=3&&
+    (m.end!==ranges.get(m.id).end||m.matchedWords.length!==m.wordIndex+1);
   find.suggest=text=>{
     const ts=normalize(text).split(' ').slice(-18);
     let candidate;
@@ -418,6 +425,12 @@ export function prayerMatcher(find){
     previous=anchor;
     lastAt=now;
     const local=matchWindow(find,text,anchor);
+    // A short quotation inside ordinary speech is insufficient for a lock.
+    if(!anchor&&local.match&&(find.needsContext?.(local.match)||
+       (local.match.matchedWords.length<=3&&normalize(text).split(' ').length>8))){
+      candidate=null;fragments=[];
+      return {scope:'all',reason:'sparse'};
+    }
     if(!local.match&&!local.choices?.length){
       const step=find.advance?.(text,anchor);
       if(step){candidate=null;fragments=[];return {match:step,scope:'nearby'};}

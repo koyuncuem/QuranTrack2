@@ -162,3 +162,56 @@ export function clarity(x){
   }
   return y;
 }
+
+// 16 kHz Kaldi-compatible log filterbank for Quran ASR Small.
+const povey=Float64Array.from({length:400},(_,i)=>(.5-.5*Math.cos(2*Math.PI*i/399))**.85);
+const melBanks=Array.from({length:80},(_,b)=>{
+  const bins=[];
+  const low=Math.log1p(20/700),high=Math.log1p(7600/700);
+  for(let k=1;k<256;k++){
+    const pos=(Math.log1p(k*31.25/700)-low)*81/(high-low);
+    const weight=1-Math.abs(pos-b-1);
+    if(weight>0)bins.push([k,weight]);
+  }
+  return bins;
+});
+export function logMel(audio){
+  const n=audio.length,frames=Math.floor((n+80)/160);
+  if(n<400)throw Error('Short audio');
+  const values=new Float32Array(frames*80);
+  const re=new Float64Array(512),im=new Float64Array(512);
+  for(let t=0;t<frames;t++){
+    let mean=0;
+    for(let i=0;i<400;i++){
+      const j=t*160+i-120;
+      re[i]=audio[j<0?-1-j:j>=n?2*n-1-j:j];
+      mean+=re[i];
+    }
+    mean/=400;
+    let last=re[0]-mean;
+    for(let i=0;i<400;i++){
+      const x=re[i]-mean;
+      re[i]=(x-.97*last)*povey[i];last=x;
+    }
+    re.fill(0,400);im.fill(0);fft(re,im,-1);
+    for(let k=1;k<256;k++)re[k]=re[k]**2+im[k]**2;
+    for(let b=0;b<80;b++){
+      let power=0;
+      for(const [k,w] of melBanks[b])power+=w*re[k];
+      values[t*80+b]=Math.log(Math.max(2**-23,power));
+    }
+  }
+  return values;
+}
+
+export function decodeLetters(scores){
+  const tokens='_ءابتثجحخدذرزسشصضطظعغفقكلمنهوي ';
+  let previous=-1,text='';
+  for(let i=0;i<scores.length;i+=31){
+    let id=0;
+    for(let j=1;j<31;j++)if(scores[i+j]>scores[i+id])id=j;
+    if(id&&id!==previous)text+=tokens[id];
+    previous=id;
+  }
+  return text.replace(/ +/g,' ').trim();
+}
