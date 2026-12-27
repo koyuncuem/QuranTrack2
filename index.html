@@ -1,10 +1,69 @@
-<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QuranListener v5.7 — Canlı Kur’an Takibi</title><meta name="description" content="Kur’an tilavetini mikrofonla takip edin. Arapça ayetleri ve Diyanet Türkçe mealini birlikte okuyun."><link rel="icon" href="./favicon.svg"><link rel="stylesheet" href="./style.css?v=57"></head><body><header><a class="brand" href="./"><span aria-hidden="true">۞</span><strong>QuranListener</strong><small>v5.7</small></a><span class="header-note">KUR’AN-I KERİM · CANLI TAKİP</span><button id="info" class="quiet" aria-expanded="false">Nasıl çalışır?</button></header><main><section class="intro"><div><span class="eyebrow">DİNLE · TAKİP ET · ANLA</span><h1>Tilavete eşlik edin.</h1><p>Okunan ayeti, Türkçe mealiyle birlikte takip edin.</p></div><span class="seal" lang="ar">القرآن الكريم</span></section><section id="help" hidden class="help">Cami modunda ilk kullanımda modeli Wi-Fi üzerinden indirin. Whisper otomatik modu, eşleşme bulamazsa ses netleştirme, gürültü filtresi, doğrudan ses ve yankı azaltma arasında geçiş yapar. Ses seviyesi, kelimelerin anlaşıldığını göstermez. Tekrarlanan ifadelerde listeden okuduğunuz ayeti seçebilirsiniz. Meal düğmesiyle Türkçe metni gizleyip açabilirsiniz. Ayet bulmak için birkaç belirgin kelime gerekir. Eşleşince arama bu ayet ve sonraki beş ayetle sınırlanır. Cami modunda Fâtiha’nın sonlarında yeni bir sure art arda doğrulanırsa takip o sureye geçer. Yakalanan kelimeler açık, son kelime koyu renkle gösterilir. Başka bir yere geçmek için “Başka bir bölüm bul” seçeneğini kullanın. Kelime vurgusu, tarayıcının algıladığı sözleri izler; sesle birebir zamanlama değildir. Chrome ile deneyin; tarayıcı ve Arapça ses tanıma desteğine göre sonuç değişebilir. Yalnızca tarayıcı modunda ses, tarayıcınızın konuşma hizmetine gönderilebilir; ses örneği yalnızca düğmeye basarsanız hazırlanır ve kendiliğinden paylaşılmaz. Ekran açık kalmalıdır. Otomatik eşleştirme hatalı olabilir; bu araç kıraat doğrulaması yapmaz.</section><div class="workspace"><aside><div class="panel-title">CANLI DİNLEME <span id="pill">Hazır</span></div><div class="mic-orbit" id="orbit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0014 0v-2M12 19v3M8 22h8"/></svg></div><h2 id="status">Tilaveti dinlemeye hazır</h2><p id="statusText" role="status" aria-live="polite">Kur’an metni hazırlanıyor…</p><div id="choices" hidden><label for="candidate">Okuduğunuz yeri seçin</label><select id="candidate"></select></div><label class="mode">Dinleme modu<select id="mode"><option value="small">Cami · Quran ASR Small</option><option value="local">Whisper · Otomatik</option><option value="clarity">Whisper · Ses netleştirme</option><option value="echo">Whisper · Yankı azaltma</option><option value="filtered">Whisper · Gürültü filtresi</option><option value="raw">Whisper · Filtresiz</option><option value="browser">Tarayıcı · Konuşma tanıma</option></select></label>
-<div id="signal" hidden><meter id="level" min="0" max="1" aria-label="Mikrofon seviyesi"></meter><span id="signalText">Ses bekleniyor</span></div>
-<button id="listen" class="primary" disabled>Mikrofonu aç</button><div class="tracking-controls"><p id="trackingScope">Arama: tüm Kur’an</p><button id="resetTrack" disabled>Başka bir bölüm bul</button></div><p class="privacy" id="notice"></p><div id="diagnostics" hidden>
-<p id="quality"></p>
-<details><summary>20 saniyelik ses testi</summary>
-<p>Yalnızca tilavet duyulurken başlatın. Mikrofonun aldığı sesi cihazınızda dinleyebilir veya indirebilirsiniz. Otomatik gönderim yok.</p>
-<button class="secondary" id="sample">Örnek al</button>
-<div id="clip" hidden><audio id="player" controls preload="none"></audio>
-<a id="saveClip" download="Tilavet-20s.wav">WAV indir</a> · <button id="erase">Sil</button></div>
-</details></div><div class="heard"><span class="eyebrow">MODELİN DUYDUĞU SÖZLER</span><p id="transcript" lang="ar" dir="rtl">—</p></div><details><summary>Metinle eşleştirmeyi dene</summary><textarea id="textInput" lang="ar" dir="rtl" placeholder="Arapça bir ayet veya birkaç kelime…" aria-label="Arapça metin"></textarea><button class="secondary" id="match">Ayeti bul</button></details></aside><section class="reader"><div class="reader-toolbar"><div><label for="surah">SURE</label><select id="surah" aria-label="Sure seç" disabled><option>Yükleniyor…</option></select></div><div class="verse-picker"><label for="verse">AYET</label><input type="number" id="verse" min="1" value="1" aria-label="Ayet numarası"></div><button class="quiet" id="meal" aria-pressed="true" aria-label="Türkçe meali göster">Meal</button><button class="quiet" id="font" aria-label="Arapça yazıyı büyüt">A+</button></div><div class="reading-state"><span id="readingState">OKUMA GÖRÜNÜMÜ</span><span id="position"></span></div><div id="verses" aria-live="off"><p class="loading">Ayetler yükleniyor…</p></div><div class="reader-bottom"><button id="prev" class="quiet">← Önceki ayet</button><span id="counter"></span><button id="next" class="quiet">Sonraki ayet →</button></div></section></div><footer><span>ARAPÇA METİN · OSMANÎ &nbsp; / &nbsp; TÜRKÇE MEAL · DİYANET İŞLERİ</span><a href="https://alquran.cloud/api" target="_blank" rel="noreferrer">Metin kaynağı ↗</a></footer></main><script type="module" src="./app.js?v=57"></script></body></html>
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>QuranTrack</title>
+<meta name="description" content="Camide okunan Kur'an'ı dinler, okunan yeri bulur ve kelime kelime takip eder.">
+<meta name="theme-color" content="#f4f1e8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10201d" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <button id="surahButton" class="where" aria-haspopup="dialog">
+    <strong id="surahName">QuranTrack</strong>
+    <span id="ayahLabel">Sure seç</span>
+  </button>
+  <button id="settingsButton" class="round" aria-label="Ayarlar" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+</header>
+
+<main id="reader" tabindex="-1">
+  <section id="welcome">
+    <p class="ornament" aria-hidden="true" lang="ar" dir="rtl">وَإِذَا قُرِئَ ٱلْقُرْءَانُ فَٱسْتَمِعُوا۟ لَهُۥ وَأَنصِتُوا۟</p>
+    <p class="meaning">Kur'an okunduğu zaman ona kulak verin, dinleyin. <span>A'râf 204</span></p>
+    <p>Telefonu imamın ya da hoparlörün duyulduğu bir yere koyup dinlemeye başlayın. Okunan ayet kendiliğinden bulunur.</p>
+  </section>
+  <div id="page"></div>
+</main>
+
+<button id="recenter" hidden>Okunan yere dön</button>
+
+<footer class="dock">
+  <div class="status" role="status" aria-live="polite">
+    <span id="statusText">Hazırlanıyor</span>
+    <span id="statusDetail"></span>
+  </div>
+  <div class="controls">
+    <button id="fileButton" class="round" aria-label="Ses veya video dosyası aç"><svg viewBox="0 0 24 24"><path d="M4 19V6a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/></svg></button>
+    <button id="listen" class="listen" disabled><span class="ring" id="ring"></span><span id="listenText">Dinle</span></button>
+    <button id="tabButton" class="round" aria-label="Tarayıcı sekmesinin sesini dinle"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="1.5"/><path d="M9 21h6M10.5 8.5v5l4-2.5z"/></svg></button>
+    <button id="historyButton" class="round" aria-label="Dinlenen bölümler" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg></button>
+  </div>
+  <audio id="player" controls hidden></audio>
+  <input id="file" type="file" accept="audio/*,video/*" hidden>
+</footer>
+
+<dialog id="surahDialog">
+  <form method="dialog"><h2>Sure ve ayet</h2><button class="close" aria-label="Kapat">Kapat</button></form>
+  <input id="surahSearch" type="search" placeholder="Sure adı veya 2:255" autocomplete="off">
+  <ol id="surahList"></ol>
+</dialog>
+<dialog id="historyDialog">
+  <form method="dialog"><h2>Dinlenen bölümler</h2><button class="close" aria-label="Kapat">Kapat</button></form>
+  <ul id="historyList"></ul>
+</dialog>
+<dialog id="settingsDialog">
+  <form method="dialog"><h2>Ayarlar</h2><button class="close" aria-label="Kapat">Kapat</button></form>
+  <label>Arapça yazı boyutu <input id="size" type="range" min="24" max="60" step="2"></label>
+  <label class="row"><input id="showTr" type="checkbox"> Türkçe meali göster</label>
+  <label class="row"><input id="autoScroll" type="checkbox"> Okunan yeri ekranda tut</label>
+  <p>Ses bu cihazda işlenir, hiçbir yere gönderilmez. İlk açılıştan sonra internet gerekmez.</p>
+  <p>Takip bir okuma yardımıdır; tilavetin doğruluğunu değerlendirmez.</p>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
