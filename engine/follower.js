@@ -19,6 +19,8 @@ export class Follower {
     this.quiet = r.none + r.paused > o.none ? this.quiet + 1 : 0;
     let moved = false;
     if (this.quiet >= o.noneFor) this.state = this.word < 0 ? "searching" : "paused";
+    // A reading that is mostly silence or something else says nothing new about the place.
+    if (this.quiet) return { state: this.state, word: this.word, certainty: r.p, moved, maybe: [], phrase: r.pPhrase > 0.5 ? r.phrase : -1 };
     const near = this.word >= 0 && this.state !== "searching" && r.word >= this.word - 12 && r.word <= this.word + 12;
     if (near && r.p > 0.5) {
       moved = r.word !== this.word;

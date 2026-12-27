@@ -11,7 +11,7 @@ export const DEFAULTS = {
   floor: 0.012,        // probability of any sound being heard wrongly as any other
   creep: 0.02,         // share of the above that remains while nothing is heard
   acoustic: 0.8,       // weight of the acoustics; frames are correlated, so below 1
-  background: 0.24,    // how well "not Qur'an" explains a voiced frame, relative to the best sound
+  background: 0.15,    // how well "not Qur'an" explains a voiced frame, relative to the best sound
   skipSound: 0.03,     // a sound swallowed by reverberation
   reopen: 0.4,         // a held vowel heard again after a gap
   nextAyah: 0.05,      // going straight on past the end of an ayah, where most reciters stop
